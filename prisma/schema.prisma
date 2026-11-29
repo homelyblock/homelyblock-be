@@ -201,6 +201,7 @@ model UserProfile {
   serviceProvidersCreated ServiceProvider[]  @relation("ServiceProviderCreator")
   householdMembersCreated HouseholdMember[] @relation("HouseholdMemberCreator")
   auditLogs             AuditLog[]
+  platformSettingsUpdates PlatformSetting[]
 
   @@map("user_profiles")
 }
@@ -680,4 +681,33 @@ model ContactInquiry {
 
   @@index([createdAt])
   @@map("contact_inquiries")
+}
+
+/// Platform-wide visual themes. Colors are structured tokens, never arbitrary CSS.
+model PlatformTheme {
+  id          String   @id @default(uuid()) @db.Uuid
+  name        String   @unique @db.VarChar(80)
+  description String?  @db.VarChar(500)
+  /// Structured color map validated by ThemesService (camelCase keys → #RRGGBB).
+  colors      Json
+  isSystem    Boolean  @default(false) @map("is_system")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  activeSetting PlatformSetting?
+
+  @@map("platform_themes")
+}
+
+/// Singleton row (`id = 'global'`) holding the active platform theme.
+model PlatformSetting {
+  id              String   @id @db.VarChar(32)
+  activeThemeId   String   @unique @map("active_theme_id") @db.Uuid
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  updatedByUserId String?  @map("updated_by_user_id") @db.Uuid
+
+  activeTheme PlatformTheme @relation(fields: [activeThemeId], references: [id], onDelete: Restrict)
+  updatedBy   UserProfile?  @relation(fields: [updatedByUserId], references: [id], onDelete: SetNull)
+
+  @@map("platform_settings")
 }

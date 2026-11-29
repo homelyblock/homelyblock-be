@@ -15,11 +15,13 @@ import { BuildingsModule } from './buildings/buildings.module.js';
 import { ComplaintsModule } from './complaints/complaints.module.js';
 import { ContactModule } from './contact/contact.module.js';
 import { MembershipsModule } from './memberships/memberships.module.js';
+import { PlatformStatsModule } from './platform-stats/platform-stats.module.js';
 import { NoticesModule } from './notices/notices.module.js';
 import { DashboardModule } from './dashboard/dashboard.module.js';
 import { HouseholdsModule } from './households/households.module.js';
 import { ServiceDirectoryModule } from './service-directory/service-directory.module.js';
 import { SocietiesModule } from './societies/societies.module.js';
+import { ThemesModule } from './themes/themes.module.js';
 import { UnitsModule } from './units/units.module.js';
 import { UsersModule } from './users/users.module.js';
 import { VisitorsModule } from './visitors/visitors.module.js';
@@ -36,6 +38,7 @@ import { VisitorsModule } from './visitors/visitors.module.js';
     AuthorizationModule,
     UsersModule,
     SocietiesModule,
+    ThemesModule,
     BuildingsModule,
     UnitsModule,
     MembershipsModule,
@@ -48,6 +51,7 @@ import { VisitorsModule } from './visitors/visitors.module.js';
     DashboardModule,
     HealthModule,
     ContactModule,
+    PlatformStatsModule,
   ],
   controllers: [AppController],
   providers: [
