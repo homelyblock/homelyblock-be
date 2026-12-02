@@ -51,6 +51,7 @@ describe('DashboardService', () => {
   const paymentFindMany = vi.fn();
   const complaintCount = vi.fn();
   const billCount = vi.fn();
+  const queryRaw = vi.fn();
 
   const billingGetDashboard = vi.fn();
   const billingListBills = vi.fn();
@@ -82,6 +83,7 @@ describe('DashboardService', () => {
       paymentFindMany,
       complaintCount,
       billCount,
+      queryRaw,
       billingGetDashboard,
       billingListBills,
       billingSumOutstanding,
@@ -92,6 +94,8 @@ describe('DashboardService', () => {
     ]) {
       fn.mockReset();
     }
+
+    queryRaw.mockResolvedValue([]);
 
     service = new DashboardService(
       {
@@ -110,6 +114,7 @@ describe('DashboardService', () => {
         maintenancePayment: { findMany: paymentFindMany },
         complaint: { count: complaintCount },
         maintenanceBill: { count: billCount },
+        $queryRaw: queryRaw,
       } as unknown as PrismaService,
       {
         assertCanViewSociety,
@@ -292,6 +297,9 @@ describe('DashboardService', () => {
       periodMonth: 10,
     });
     expect(result.recentActivity[0]?.type).toBe('notice.publish');
+    expect(result.recentActivity[0]?.title).toBe('A notice was published');
+    expect(result.trends).toHaveLength(6);
+    expect(result.trends[0]?.collected).toBe('0.00');
   });
 
   it('allows platform owners on admin dashboard', async () => {

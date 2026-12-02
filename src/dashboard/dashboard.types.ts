@@ -26,6 +26,10 @@ export type DashboardActivityItem = {
   id: string;
   type: string;
   title: string;
+  /** Name or amount the interface sentence is about. */
+  subject?: string;
+  /** Status enum for complaint and visitor sentences. */
+  status?: string;
   occurredAt: string;
   hrefHint?: string;
 };
@@ -147,4 +151,11 @@ export type AdminDashboardDto = {
   };
   quickActions: string[];
   recentActivity: DashboardActivityItem[];
+  /** Last six calendar months, oldest first. Amounts are decimal strings. */
+  trends: Array<{
+    month: string;
+    complaints: number;
+    visitors: number;
+    collected: string;
+  }>;
 };

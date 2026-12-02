@@ -266,6 +266,12 @@ export class BillingService {
           created.push(toBillDto(bill));
         } catch (error) {
           if (
+            error instanceof Error &&
+            error.message.includes('expired transaction')
+          ) {
+            throw error;
+          }
+          if (
             error instanceof Prisma.PrismaClientKnownRequestError &&
             error.code === 'P2002' &&
             isOpenBillConflict(error.meta?.target)
@@ -302,7 +308,7 @@ export class BillingService {
         failedCount: result.failed.length,
       });
       return result;
-    });
+    }, { timeout: 30_000, maxWait: 10_000 });
 
     return summary;
   }

@@ -263,6 +263,7 @@ export class DashboardService {
       publishedCount,
       recentNotices,
       activity,
+      trends,
     ] = await Promise.all([
       this.billing.getDashboard(user, societyId, {
         periodYear,
@@ -343,6 +344,7 @@ export class DashboardService {
         },
       }),
       this.listAdminActivity(societyId, 15),
+      this.societyTrends(societyId),
     ]);
 
     const occupiedUnits = occupiedUnitRows.length;
@@ -397,7 +399,56 @@ export class DashboardService {
       },
       quickActions: [...ADMIN_QUICK_ACTIONS],
       recentActivity: activity,
+      trends,
     };
+  }
+
+  /** Six calendar months of complaints, visitors, and recorded collections. */
+  private async societyTrends(
+    societyId: string,
+  ): Promise<AdminDashboardDto['trends']> {
+    const now = new Date();
+    const since = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 5, 1),
+    );
+    const [complaintRows, visitorRows, paymentRows] = await Promise.all([
+      this.prisma.$queryRaw<MonthCountRow[]>`
+        SELECT to_char(date_trunc('month', created_at), 'YYYY-MM') AS month,
+               CAST(COUNT(*) AS INTEGER) AS count
+        FROM complaints
+        WHERE society_id = CAST(${societyId} AS uuid)
+          AND created_at >= ${since}
+        GROUP BY 1
+      `,
+      this.prisma.$queryRaw<MonthCountRow[]>`
+        SELECT to_char(date_trunc('month', created_at), 'YYYY-MM') AS month,
+               CAST(COUNT(*) AS INTEGER) AS count
+        FROM visitors
+        WHERE society_id = CAST(${societyId} AS uuid)
+          AND created_at >= ${since}
+        GROUP BY 1
+      `,
+      this.prisma.$queryRaw<MonthMoneyRow[]>`
+        SELECT to_char(date_trunc('month', paid_at), 'YYYY-MM') AS month,
+               CAST(COALESCE(SUM(amount), 0) AS TEXT) AS collected
+        FROM maintenance_payments
+        WHERE society_id = CAST(${societyId} AS uuid)
+          AND status = 'RECORDED'
+          AND paid_at >= ${since}
+        GROUP BY 1
+      `,
+    ]);
+    const complaints = toCountMap(complaintRows);
+    const visitors = toCountMap(visitorRows);
+    const collected = new Map(
+      paymentRows.map((row) => [row.month, moneyString(money(row.collected))]),
+    );
+    return monthKeys(since, 6).map((month) => ({
+      month,
+      complaints: complaints.get(month) ?? 0,
+      visitors: visitors.get(month) ?? 0,
+      collected: collected.get(month) ?? '0.00',
+    }));
   }
 
   async getAttention(
@@ -682,8 +733,9 @@ export class DashboardService {
     for (const n of input.notices) {
       items.push({
         id: `notice:${n.id}`,
-        type: 'notice.published',
+        type: n.isRead ? 'notice.published' : 'notice.unread',
         title: n.isRead ? `Notice: ${n.title}` : `Unread notice: ${n.title}`,
+        subject: n.title,
         occurredAt: n.publishedAt ?? n.createdAt,
         hrefHint: `notice:${n.id}`,
       });
@@ -693,6 +745,8 @@ export class DashboardService {
         id: `complaint:${c.id}`,
         type: 'complaint.recent',
         title: `Complaint (${c.status}): ${c.title}`,
+        subject: c.title,
+        status: c.status,
         occurredAt: c.createdAt,
         hrefHint: `complaint:${c.id}`,
       });
@@ -702,15 +756,19 @@ export class DashboardService {
         id: `visitor:${v.id}`,
         type: 'visitor.recent',
         title: `Visitor (${v.status}): ${v.visitorName}`,
+        subject: v.visitorName,
+        status: v.status,
         occurredAt: v.expectedAt ?? v.createdAt,
         hrefHint: `visitor:${v.id}`,
       });
     }
     for (const p of input.payments) {
+      const amount = moneyString(money(p.amount));
       items.push({
         id: `payment:${p.id}`,
         type: 'payment.recorded',
-        title: `Payment recorded: ${moneyString(money(p.amount))}`,
+        title: `Payment recorded: ${amount}`,
+        subject: amount,
         occurredAt: p.paidAt.toISOString(),
         hrefHint: `bill:${p.billId}`,
       });
@@ -772,8 +830,55 @@ export class DashboardService {
   }
 }
 
+const AUDIT_TITLES: Record<string, string> = {
+  'notice.publish': 'A notice was published',
+  'visitor.approve': 'A visitor was approved',
+  'visitor.check_in': 'A visitor was checked in',
+  'visitor.check_out': 'A visitor was checked out',
+  'complaint.create': 'A complaint was submitted',
+  'complaint.open': 'A complaint was opened',
+  'complaint.acknowledged': 'A complaint was acknowledged',
+  'complaint.in_progress': 'A complaint is in progress',
+  'complaint.resolved': 'A complaint was resolved',
+  'complaint.closed': 'A complaint was closed',
+  'complaint.reopened': 'A complaint was reopened',
+  'maintenance_bill.publish': 'A maintenance bill was published',
+  'maintenance_bills.publish_period': 'Maintenance bills were published',
+  'maintenance_payment.record': 'A payment was recorded',
+  'membership.create': 'A membership was added',
+  'membership.update': 'A membership was updated',
+};
+
 function formatAuditTitle(action: string, entityType: string): string {
-  return `${action.replaceAll('.', ' ')} (${entityType})`;
+  return (
+    AUDIT_TITLES[action] ??
+    `${action.replaceAll('.', ' ')} (${entityType})`
+  );
+}
+
+type MonthCountRow = { month: string; count: number | bigint };
+type MonthMoneyRow = { month: string; collected: string | number };
+
+function toCountMap(rows: MonthCountRow[]): Map<string, number> {
+  const map = new Map<string, number>();
+  for (const row of rows) {
+    map.set(row.month, Number(row.count));
+  }
+  return map;
+}
+
+function monthKeys(from: Date, count: number): string[] {
+  const keys: string[] = [];
+  const cursor = new Date(
+    Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), 1),
+  );
+  for (let i = 0; i < count; i += 1) {
+    const year = cursor.getUTCFullYear();
+    const month = String(cursor.getUTCMonth() + 1).padStart(2, '0');
+    keys.push(`${year}-${month}`);
+    cursor.setUTCMonth(cursor.getUTCMonth() + 1);
+  }
+  return keys;
 }
 
 function hrefHintFor(
