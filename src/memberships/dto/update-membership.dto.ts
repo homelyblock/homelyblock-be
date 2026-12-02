@@ -9,7 +9,7 @@ export class UpdateMembershipDto {
   @ApiPropertyOptional({
     enum: [MembershipRole.SOCIETY_ADMIN, MembershipRole.RESIDENT_USER],
     description:
-      'Society membership role only; platform roles are not assignable',
+      'Ordinary Admin/Resident role conversion only. SECURITY_GUARD cannot be set or cleared here — invite guards with create, and manage status without changing role.',
   })
   @IsOptional()
   @IsIn([MembershipRole.SOCIETY_ADMIN, MembershipRole.RESIDENT_USER])
@@ -23,7 +23,7 @@ export class UpdateMembershipDto {
   @ApiPropertyOptional({
     format: 'uuid',
     nullable: true,
-    description: 'Set null to clear the primary unit',
+    description: 'Set null to clear the primary unit. Guards must stay null.',
   })
   @IsOptional()
   @ValidateIf((_, value) => value !== null)

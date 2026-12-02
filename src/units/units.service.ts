@@ -39,7 +39,8 @@ export class UnitsService {
     societyId: string,
     query: ListUnitsQueryDto = {},
   ): Promise<PageResult<UnitDto>> {
-    await this.authorization.assertCanAdministerSociety(user, societyId);
+    // Read-only unit list for gate walk-in selection; mutations stay admin-only.
+    await this.authorization.assertCanGateSociety(user, societyId);
     const { page, limit, skip } = pageWindow(query);
     const term = searchTerm(query.q);
     const where: Prisma.UnitWhereInput = {

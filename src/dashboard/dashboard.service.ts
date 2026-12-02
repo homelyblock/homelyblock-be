@@ -404,7 +404,7 @@ export class DashboardService {
     user: AuthenticatedUser,
     societyId: string,
   ): Promise<AttentionDto> {
-    const membership = await this.authorization.assertCanViewSociety(
+    const membership = await this.authorization.assertCanAccessSocietyWorkspace(
       user,
       societyId,
     );
@@ -450,6 +450,28 @@ export class DashboardService {
         societyId,
         scope: 'ADMIN',
         counts: { complaints, members, visitors, notices, billing },
+      };
+    }
+
+    if (membership?.role === MembershipRole.SECURITY_GUARD) {
+      const visitors = await this.prisma.visitor.count({
+        where: {
+          societyId,
+          status: {
+            in: [VisitorStatus.APPROVED, VisitorStatus.CHECKED_IN],
+          },
+        },
+      });
+      return {
+        societyId,
+        scope: 'GUARD',
+        counts: {
+          complaints: 0,
+          members: 0,
+          visitors,
+          notices: 0,
+          billing: 0,
+        },
       };
     }
 

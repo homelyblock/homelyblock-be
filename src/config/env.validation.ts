@@ -1,4 +1,5 @@
 import { invitationTtlDays } from '../memberships/invitation-policy.js';
+import { securityGuardInvitationsEnabled } from './security-guard-invitations.js';
 
 export type AppConfig = {
   nodeEnv: 'development' | 'test' | 'production';
@@ -23,6 +24,11 @@ export type AppConfig = {
   trustedProxyHops: number;
   /** Production Swagger stays off unless this is explicitly true. */
   swaggerEnabled: boolean;
+  /**
+   * Security Guard invite/activate/reissue. Off unless explicitly true.
+   * Does not affect gate access for already-active guards.
+   */
+  securityGuardInvitationsEnabled: boolean;
 };
 
 const DEFAULT_NODE_ENV = 'development';
@@ -51,6 +57,9 @@ export function readAppConfig(env: Record<string, unknown>): AppConfig {
   const resendApiKey = optionalString(env.RESEND_API_KEY);
   const trustedProxyHops = parseTrustedProxyHops(env.TRUSTED_PROXY_HOPS);
   const swaggerEnabled = parseSwaggerEnabled(env.SWAGGER_ENABLED);
+  const guardInvitationsEnabled = securityGuardInvitationsEnabled(
+    env.SECURITY_GUARD_INVITATIONS_ENABLED,
+  );
   invitationTtlDays(env.INVITATION_TTL_DAYS);
   assertMailConfig(supportEmail, mailFrom, resendApiKey);
 
@@ -118,6 +127,7 @@ export function readAppConfig(env: Record<string, unknown>): AppConfig {
     resendApiKey,
     trustedProxyHops,
     swaggerEnabled,
+    securityGuardInvitationsEnabled: guardInvitationsEnabled,
   };
 }
 

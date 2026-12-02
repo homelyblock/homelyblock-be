@@ -126,6 +126,38 @@ describe('HouseholdsService', () => {
     const result = await service.listOwn(resident, societyId);
     expect(result.items).toHaveLength(1);
     expect(result.membershipId).toBe(membershipId);
+    expect(membershipFindFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          role: {
+            in: [MembershipRole.SOCIETY_ADMIN, MembershipRole.RESIDENT_USER],
+          },
+        }),
+      }),
+    );
+  });
+
+  it('denies security guards from own-household list and create APIs', async () => {
+    const guard: AuthenticatedUser = {
+      id: '44444444-4444-4444-8444-444444444444',
+      displayName: 'Guard',
+      email: 'g@example.com',
+      platformRole: null,
+    };
+    membershipFindFirst.mockResolvedValue(null);
+
+    await expect(service.listOwn(guard, societyId)).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+    await expect(
+      service.createOwn(guard, {
+        societyId,
+        name: 'Someone',
+        relationship: HouseholdRelationship.OTHER,
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(householdFindMany).not.toHaveBeenCalled();
+    expect(householdCreate).not.toHaveBeenCalled();
   });
 
   it('creates a household member and rejects duplicates', async () => {

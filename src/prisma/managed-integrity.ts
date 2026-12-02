@@ -11,6 +11,7 @@ export const MANAGED_INTEGRITY_CONSTRAINTS = [
   'contact_inquiries_privacy_check',
   'contact_inquiries_length_check',
   'society_memberships_primary_unit_id_society_id_fkey',
+  'society_memberships_security_guard_unit_check',
   'notices_target_building_id_society_id_fkey',
   'notices_target_unit_id_society_id_fkey',
   'maintenance_configurations_target_building_id_society_id_fkey',

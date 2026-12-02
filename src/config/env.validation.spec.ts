@@ -15,6 +15,21 @@ describe('readAppConfig', () => {
     expect(config.supabaseJwtSecret).toBeUndefined();
     expect(config.supabaseJwksUrl).toBeUndefined();
     expect(config.trustedProxyHops).toBe(0);
+    expect(config.securityGuardInvitationsEnabled).toBe(false);
+  });
+
+  it('parses SECURITY_GUARD_INVITATIONS_ENABLED strictly', () => {
+    expect(
+      readAppConfig({ SECURITY_GUARD_INVITATIONS_ENABLED: 'true' })
+        .securityGuardInvitationsEnabled,
+    ).toBe(true);
+    expect(
+      readAppConfig({ SECURITY_GUARD_INVITATIONS_ENABLED: 'false' })
+        .securityGuardInvitationsEnabled,
+    ).toBe(false);
+    expect(() =>
+      readAppConfig({ SECURITY_GUARD_INVITATIONS_ENABLED: 'yes' }),
+    ).toThrow(/SECURITY_GUARD_INVITATIONS_ENABLED/);
   });
 
   it('accepts a fixed proxy hop count and rejects spoofable values', () => {

@@ -18,7 +18,7 @@ export type AttentionCounts = {
 
 export type AttentionDto = {
   societyId: string;
-  scope: 'ADMIN' | 'RESIDENT';
+  scope: 'ADMIN' | 'RESIDENT' | 'GUARD';
   counts: AttentionCounts;
 };
 

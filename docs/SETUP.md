@@ -40,6 +40,8 @@ DATABASE_URL_TEST=postgresql://postgres:postgres@localhost:5434/livingspace_test
 
 Set `SUPABASE_URL` and `SUPABASE_ANON_KEY` together, or leave both unset. Protected routes return 401 until they are set. `SIGNUP_INTENT_SECRET` must match the same value on the frontend server. Do not put the Supabase service-role key in the frontend.
 
+`SECURITY_GUARD_INVITATIONS_ENABLED` defaults to off. Set it to the string `true` only when Security Guard invite/activate/reissue should be available. Mirror with `NEXT_PUBLIC_SECURITY_GUARD_INVITATIONS_ENABLED=true` on the frontend for UX. The API flag is authoritative.
+
 From `homelyblock-fe`:
 
 ```bash
@@ -65,8 +67,12 @@ npm --prefix homelyblock-fe run dev
 
 - Application: http://localhost:3000
 - API liveness: http://localhost:4000/api/v1/health
-- API readiness: http://localhost:4000/api/v1/health/ready
+- API readiness: http://localhost:4000/api/v1/health/ready (not `/api/v1/ready`)
 - Swagger: http://localhost:4000/api/docs in development. In production, set `SWAGGER_ENABLED=true` on the API and redeploy. The docs are then at `https://<api-host>/api/docs`. Set it back to `false` when you are finished. The page lists routes. It does not bypass sign-in.
+
+## Isolated staging
+
+For a dedicated staging stack (separate Vercel project, Render service, and Supabase project), follow the workspace docs `docs/STAGING_DEPLOYMENT.md`, `docs/STAGING_ENVIRONMENT.md`, and `docs/STAGING_TEST_ACCOUNTS.md`. Do not reuse the production or shared development Supabase project as staging.
 
 ## First platform owner
 

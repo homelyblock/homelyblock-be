@@ -24,6 +24,7 @@ describe('UnitsService', () => {
   };
 
   const assertCanAdministerSociety = vi.fn();
+  const assertCanGateSociety = vi.fn();
   const buildingFindFirst = vi.fn();
   const unitFindMany = vi.fn();
   const unitFindFirst = vi.fn();
@@ -35,6 +36,7 @@ describe('UnitsService', () => {
 
   beforeEach(() => {
     assertCanAdministerSociety.mockReset().mockResolvedValue(undefined);
+    assertCanGateSociety.mockReset().mockResolvedValue(undefined);
     buildingFindFirst.mockReset();
     unitFindMany.mockReset();
     unitFindFirst.mockReset();
@@ -55,6 +57,7 @@ describe('UnitsService', () => {
       } as unknown as PrismaService,
       {
         assertCanAdministerSociety,
+        assertCanGateSociety,
       } as unknown as AuthorizationService,
     );
   });
@@ -123,7 +126,8 @@ describe('UnitsService', () => {
     expect(assertCanAdministerSociety).toHaveBeenCalledWith(admin, societyId);
   });
 
-  it('rejects directory reads when the caller cannot administer the society', async () => {
+  it('rejects directory reads when the caller cannot gate or administer the society', async () => {
+    assertCanGateSociety.mockRejectedValue(new ForbiddenException());
     assertCanAdministerSociety.mockRejectedValue(new ForbiddenException());
 
     await expect(

@@ -34,6 +34,7 @@ describe('DashboardService', () => {
   };
 
   const assertCanViewSociety = vi.fn();
+  const assertCanAccessSocietyWorkspace = vi.fn();
   const assertCanAdministerSociety = vi.fn();
   const membershipFindFirst = vi.fn();
   const societyFindUnique = vi.fn();
@@ -64,6 +65,7 @@ describe('DashboardService', () => {
   beforeEach(() => {
     for (const fn of [
       assertCanViewSociety,
+      assertCanAccessSocietyWorkspace,
       assertCanAdministerSociety,
       membershipFindFirst,
       societyFindUnique,
@@ -111,6 +113,7 @@ describe('DashboardService', () => {
       } as unknown as PrismaService,
       {
         assertCanViewSociety,
+        assertCanAccessSocietyWorkspace,
         assertCanAdministerSociety,
       } as unknown as AuthorizationService,
       {
@@ -399,7 +402,7 @@ describe('DashboardService', () => {
   });
 
   it('scopes admin attention counts to the society and role', async () => {
-    assertCanViewSociety.mockResolvedValue({
+    assertCanAccessSocietyWorkspace.mockResolvedValue({
       id: 'm-admin',
       role: MembershipRole.SOCIETY_ADMIN,
       primaryUnitId: null,
@@ -434,7 +437,7 @@ describe('DashboardService', () => {
   });
 
   it('scopes resident attention to their own unresolved responses and home', async () => {
-    assertCanViewSociety.mockResolvedValue({
+    assertCanAccessSocietyWorkspace.mockResolvedValue({
       id: 'm1',
       role: MembershipRole.RESIDENT_USER,
       primaryUnitId: unitId,
@@ -487,12 +490,48 @@ describe('DashboardService', () => {
     ]);
   });
 
+  it('scopes guard attention to gate-ready visitors only', async () => {
+    const guard: AuthenticatedUser = {
+      id: '33333333-3333-4333-8333-333333333333',
+      displayName: 'Guard',
+      email: 'g@example.com',
+      platformRole: null,
+    };
+    assertCanAccessSocietyWorkspace.mockResolvedValue({
+      id: 'm-guard',
+      role: MembershipRole.SECURITY_GUARD,
+      primaryUnitId: null,
+    });
+    visitorCount.mockResolvedValue(4);
+
+    const result = await service.getAttention(guard, societyId);
+
+    expect(result.scope).toBe('GUARD');
+    expect(result.counts).toEqual({
+      complaints: 0,
+      members: 0,
+      visitors: 4,
+      notices: 0,
+      billing: 0,
+    });
+    expect(visitorCount).toHaveBeenCalledWith({
+      where: {
+        societyId,
+        status: {
+          in: [VisitorStatus.APPROVED, VisitorStatus.CHECKED_IN],
+        },
+      },
+    });
+    expect(complaintCount).not.toHaveBeenCalled();
+    expect(billCount).not.toHaveBeenCalled();
+  });
+
   it('counts platform-owner attention as admin for that society only', async () => {
     const owner: AuthenticatedUser = {
       ...admin,
       platformRole: PlatformRole.PLATFORM_OWNER,
     };
-    assertCanViewSociety.mockResolvedValue(null);
+    assertCanAccessSocietyWorkspace.mockResolvedValue(null);
     complaintCount.mockResolvedValue(2);
     membershipCount.mockResolvedValue(1);
     visitorCount.mockResolvedValue(0);
@@ -502,12 +541,12 @@ describe('DashboardService', () => {
     const result = await service.getAttention(owner, societyId);
 
     expect(result.scope).toBe('ADMIN');
-    expect(assertCanViewSociety).toHaveBeenCalledWith(owner, societyId);
+    expect(assertCanAccessSocietyWorkspace).toHaveBeenCalledWith(owner, societyId);
     expect(JSON.stringify(complaintCount.mock.calls[0]?.[0])).not.toContain(owner.id);
   });
 
   it('does not return attention for a society the caller cannot view', async () => {
-    assertCanViewSociety.mockRejectedValue(new ForbiddenException());
+    assertCanAccessSocietyWorkspace.mockRejectedValue(new ForbiddenException());
     await expect(service.getAttention(resident, societyId)).rejects.toBeInstanceOf(
       ForbiddenException,
     );

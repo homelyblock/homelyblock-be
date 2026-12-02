@@ -1,11 +1,18 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { AuthorizationService } from '../authorization/authorization.service.js';
+import {
+  isAdminInvitableMembershipRole,
+  isAssignableMembershipRole,
+  membershipRequiresNullPrimaryUnit,
+} from '../authorization/roles.js';
+import { securityGuardInvitationsEnabled } from '../config/security-guard-invitations.js';
 import {
   MembershipRole,
   MembershipStatus,
@@ -28,11 +35,6 @@ import {
   isInvitationExpired,
   type InvitationState,
 } from './invitation-policy.js';
-
-const ALLOWED_MEMBERSHIP_ROLES: MembershipRole[] = [
-  MembershipRole.SOCIETY_ADMIN,
-  MembershipRole.RESIDENT_USER,
-];
 
 const membershipSelect = {
   id: true,
@@ -132,7 +134,9 @@ export class MembershipsService {
     dto: CreateMembershipDto,
   ): Promise<MembershipDto> {
     await this.authorization.assertCanAdministerSociety(user, societyId);
-    assertAllowedMembershipRole(dto.role);
+    assertAdminInvitableMembershipRole(dto.role);
+    assertSecurityGuardInvitationsAllowed(dto.role);
+    assertSecurityGuardPrimaryUnit(dto.role, dto.primaryUnitId);
     if (dto.status !== undefined && dto.status !== MembershipStatus.INVITED) {
       throw new BadRequestException({
         message:
@@ -152,8 +156,10 @@ export class MembershipsService {
       });
     }
 
-    const primaryUnitId =
-      dto.primaryUnitId !== undefined
+    // Guards are society-scoped with no residential unit — force null server-side.
+    const primaryUnitId = membershipRequiresNullPrimaryUnit(dto.role)
+      ? null
+      : dto.primaryUnitId !== undefined
         ? await this.resolvePrimaryUnitId(societyId, dto.primaryUnitId)
         : undefined;
 
@@ -206,7 +212,10 @@ export class MembershipsService {
         ) {
           return this.reissue(user, existing, {
             role: dto.role,
-            primaryUnitId: primaryUnitId ?? existing.primaryUnitId,
+            primaryUnitId:
+              primaryUnitId !== undefined
+                ? primaryUnitId
+                : existing.primaryUnitId,
           });
         }
         throw new ConflictException({
@@ -259,7 +268,18 @@ export class MembershipsService {
     }
 
     if (dto.role !== undefined) {
-      assertAllowedMembershipRole(dto.role);
+      // Ordinary edit allows Admin ↔ Resident only. Never convert to/from SECURITY_GUARD.
+      if (
+        existing.role === MembershipRole.SECURITY_GUARD ||
+        dto.role === MembershipRole.SECURITY_GUARD
+      ) {
+        throw new BadRequestException({
+          message:
+            'Security guard role cannot be changed through membership edit. Invite a new guard membership instead.',
+          code: 'BAD_REQUEST',
+        });
+      }
+      assertAssignableMembershipRole(dto.role);
     }
 
     const data: {
@@ -284,13 +304,23 @@ export class MembershipsService {
             );
     }
 
+    const nextRole = data.role ?? existing.role;
+    const nextPrimaryUnitId =
+      data.primaryUnitId !== undefined
+        ? data.primaryUnitId
+        : existing.primaryUnitId;
+    assertSecurityGuardPrimaryUnit(nextRole, nextPrimaryUnitId);
+
+    // Activate / reissue only for admin-invitable roles (includes SECURITY_GUARD).
+    if (dto.reissue || data.status === MembershipStatus.ACTIVE) {
+      assertAdminInvitableMembershipRole(nextRole);
+      assertSecurityGuardInvitationsAllowed(nextRole);
+    }
+
     if (dto.reissue) {
       return this.reissue(user, existing, {
-        role: data.role ?? existing.role,
-        primaryUnitId:
-          data.primaryUnitId !== undefined
-            ? data.primaryUnitId
-            : existing.primaryUnitId,
+        role: nextRole,
+        primaryUnitId: nextPrimaryUnitId,
       });
     }
 
@@ -403,6 +433,7 @@ export class MembershipsService {
     existing: MembershipRecord,
     change: { role: MembershipRole; primaryUnitId: string | null },
   ): Promise<MembershipDto> {
+    assertSecurityGuardInvitationsAllowed(change.role);
     const now = new Date();
     const invitationExpiresAt = invitationExpiry(now, invitationTtlMs());
     const membership = await this.prisma.$transaction(async (tx) => {
@@ -471,10 +502,52 @@ export class MembershipsService {
   }
 }
 
-function assertAllowedMembershipRole(role: MembershipRole): void {
-  if (!ALLOWED_MEMBERSHIP_ROLES.includes(role)) {
+function assertAssignableMembershipRole(role: MembershipRole): void {
+  if (!isAssignableMembershipRole(role)) {
+    throw new BadRequestException({
+      message:
+        role === MembershipRole.SECURITY_GUARD
+          ? 'Security guard role cannot be set through ordinary membership edit'
+          : 'Invalid membership role',
+      code: 'BAD_REQUEST',
+    });
+  }
+}
+
+function assertAdminInvitableMembershipRole(role: MembershipRole): void {
+  if (!isAdminInvitableMembershipRole(role)) {
     throw new BadRequestException({
       message: 'Invalid membership role',
+      code: 'BAD_REQUEST',
+    });
+  }
+}
+
+/** Blocks create / activate / reissue for SECURITY_GUARD when the flag is off. */
+function assertSecurityGuardInvitationsAllowed(role: MembershipRole): void {
+  if (role !== MembershipRole.SECURITY_GUARD) {
+    return;
+  }
+  if (securityGuardInvitationsEnabled()) {
+    return;
+  }
+  throw new ForbiddenException({
+    message: 'Security guard invitations are not enabled',
+    code: 'FORBIDDEN',
+  });
+}
+
+function assertSecurityGuardPrimaryUnit(
+  role: MembershipRole,
+  primaryUnitId: string | null | undefined,
+): void {
+  if (
+    membershipRequiresNullPrimaryUnit(role) &&
+    primaryUnitId !== undefined &&
+    primaryUnitId !== null
+  ) {
+    throw new BadRequestException({
+      message: 'Security guard memberships cannot have a primary unit',
       code: 'BAD_REQUEST',
     });
   }

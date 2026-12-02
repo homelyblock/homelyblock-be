@@ -97,7 +97,7 @@ export class VisitorsService {
     societyId: string,
     dto: CreateWalkInVisitorDto,
   ): Promise<VisitorDto> {
-    await this.authorization.assertCanAdministerSociety(user, societyId);
+    await this.authorization.assertCanGateSociety(user, societyId);
 
     const unit = await this.prisma.unit.findFirst({
       where: { id: dto.unitId, societyId },
@@ -150,11 +150,15 @@ export class VisitorsService {
     societyId: string,
     query: ListVisitorsQueryDto,
   ): Promise<PaginatedVisitors> {
-    const membership = await this.authorization.assertCanViewSociety(
+    const membership = await this.authorization.assertCanAccessSocietyWorkspace(
       user,
       societyId,
     );
-    const isAdmin = await this.isSocietyAdmin(user, societyId, membership?.role);
+    const societyWide = await this.canListSocietyWideVisitors(
+      user,
+      societyId,
+      membership?.role,
+    );
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
 
@@ -173,7 +177,7 @@ export class VisitorsService {
         : {}),
     };
 
-    if (isAdmin) {
+    if (societyWide) {
       if (query.unitId) {
         where.unitId = query.unitId;
       }
@@ -275,10 +279,7 @@ export class VisitorsService {
     visitorId: string,
   ): Promise<VisitorDto> {
     const visitor = await this.expireIfDue(await this.requireVisitor(visitorId));
-    await this.authorization.assertCanAdministerSociety(
-      user,
-      visitor.societyId,
-    );
+    await this.authorization.assertCanGateSociety(user, visitor.societyId);
 
     if (visitor.status === VisitorStatus.CHECKED_IN) {
       throw new ConflictException({
@@ -317,10 +318,7 @@ export class VisitorsService {
     visitorId: string,
   ): Promise<VisitorDto> {
     const visitor = await this.requireVisitor(visitorId);
-    await this.authorization.assertCanAdministerSociety(
-      user,
-      visitor.societyId,
-    );
+    await this.authorization.assertCanGateSociety(user, visitor.societyId);
 
     if (visitor.status === VisitorStatus.CHECKED_OUT) {
       throw new ConflictException({
@@ -438,7 +436,7 @@ export class VisitorsService {
     return visitor;
   }
 
-  private async isSocietyAdmin(
+  private async canListSocietyWideVisitors(
     user: AuthenticatedUser,
     societyId: string,
     membershipRole?: MembershipRole,
@@ -446,19 +444,24 @@ export class VisitorsService {
     if (user.platformRole === PlatformRole.PLATFORM_OWNER) {
       return true;
     }
-    if (membershipRole === MembershipRole.SOCIETY_ADMIN) {
+    if (
+      membershipRole === MembershipRole.SOCIETY_ADMIN ||
+      membershipRole === MembershipRole.SECURITY_GUARD
+    ) {
       return true;
     }
-    const admin = await this.prisma.societyMembership.findFirst({
+    const gate = await this.prisma.societyMembership.findFirst({
       where: {
         userId: user.id,
         societyId,
         status: MembershipStatus.ACTIVE,
-        role: MembershipRole.SOCIETY_ADMIN,
+        role: {
+          in: [MembershipRole.SOCIETY_ADMIN, MembershipRole.SECURITY_GUARD],
+        },
       },
       select: { id: true },
     });
-    return Boolean(admin);
+    return Boolean(gate);
   }
 
   private async assertCanViewVisitor(
@@ -487,7 +490,10 @@ export class VisitorsService {
         code: 'NOT_FOUND',
       });
     }
-    if (membership.role === MembershipRole.SOCIETY_ADMIN) {
+    if (
+      membership.role === MembershipRole.SOCIETY_ADMIN ||
+      membership.role === MembershipRole.SECURITY_GUARD
+    ) {
       return;
     }
     if (membership.primaryUnitId !== visitor.unitId) {
@@ -526,6 +532,7 @@ export class VisitorsService {
       societyId: string;
       unitId: string;
       createdByUserId: string;
+      entryType: VisitorEntryType;
     },
   ): Promise<void> {
     if (user.platformRole === PlatformRole.PLATFORM_OWNER) {
@@ -533,6 +540,7 @@ export class VisitorsService {
       return;
     }
 
+    // Society admins retain society-wide cancellation override.
     const admin = await this.prisma.societyMembership.findFirst({
       where: {
         userId: user.id,
@@ -544,6 +552,30 @@ export class VisitorsService {
     });
     if (admin) {
       return;
+    }
+
+    // Guards may cancel only walk-ins they personally registered.
+    const guard = await this.prisma.societyMembership.findFirst({
+      where: {
+        userId: user.id,
+        societyId: visitor.societyId,
+        status: MembershipStatus.ACTIVE,
+        role: MembershipRole.SECURITY_GUARD,
+      },
+      select: { id: true },
+    });
+    if (guard) {
+      if (
+        visitor.entryType === VisitorEntryType.WALK_IN &&
+        visitor.createdByUserId === user.id
+      ) {
+        return;
+      }
+      throw new ForbiddenException({
+        message:
+          'Security guards can only cancel walk-in visitors they registered',
+        code: 'FORBIDDEN',
+      });
     }
 
     if (visitor.createdByUserId !== user.id) {

@@ -34,8 +34,9 @@ The current local result is 180 unit tests, 59 API tests, and 53 PostgreSQL inte
 
 1. Confirm the frontend and API deployments are the commits you intend to test.
 2. Confirm `npm run prisma:migrate:status` against that database reports no pending migrations. Setup steps and the exact command are in `SETUP.md`.
-3. Open `GET /api/v1/health` and `GET /api/v1/health/ready`. Both should return 200, and the body should contain only a status.
-4. Confirm `/api/docs` is not available when the API is running with `NODE_ENV=production`.
+3. Open `GET /api/v1/health` and `GET /api/v1/health/ready`. Both should return 200, and the body should contain only a status. Do not use `/api/v1/ready` — that path is not a route.
+4. Confirm `/api/docs` is not available when the API is running with `NODE_ENV=production` unless `SWAGGER_ENABLED=true` was set deliberately.
+5. For Security Guard staging validation, use an isolated stack from `docs/STAGING_DEPLOYMENT.md` and accounts from `docs/STAGING_TEST_ACCOUNTS.md`. Do not treat the shared development Supabase project as staging.
 
 ## Accounts
 
@@ -44,6 +45,7 @@ The current local result is 180 unit tests, 59 API tests, and 53 PostgreSQL inte
 | Platform owner | Sign in once, then an engineer sets `platform_role` in the database. See `SETUP.md`. | `/admin/sign-in` |
 | Society admin | Public sign-up, choose society administrator, enter the society. | `/sign-in` |
 | Resident | Public sign-up, choose resident. No society access until an admin activates a membership. | `/sign-in` |
+| Security guard | Invited by society admin (no unit). Activates through the same invitation flow. Gate visitor ops only; no public signup. Production enablement pending staging validation. | — |
 
 Suggested disposable society: Greenview Residency, Baner, Pune. Use Indian phone numbers such as `+91 98765 43210`. A second person must register themselves. The product does not email invitations.
 

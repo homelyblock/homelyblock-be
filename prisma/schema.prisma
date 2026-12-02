@@ -33,6 +33,8 @@ enum UnitStatus {
 enum MembershipRole {
   SOCIETY_ADMIN
   RESIDENT_USER
+  /// Gate staff for one society. Not assignable via membership APIs until capability separation ships.
+  SECURITY_GUARD
 }
 
 enum MembershipStatus {

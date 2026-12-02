@@ -6,7 +6,14 @@ How to change the application without breaking the society, membership, or billi
 
 One public sign-up serves residents and society admins. Society-admin sign-up creates the society and that person’s active admin membership. Resident sign-up does not create a membership. A resident enters a society only after an administrator invites them and activates the membership. Platform owners are provisioned separately and sign in at `/admin/sign-in`.
 
-Society data is available only to an active membership in that society, or to a platform owner where the API allows it. Invited, suspended, removed, and expired memberships do not grant access. The last active society admin cannot be removed.
+Society membership roles in the database are `SOCIETY_ADMIN`, `RESIDENT_USER`, and `SECURITY_GUARD`. Public signup `AccountType` remains admin or resident only. Security Guard invite, activate, and reissue require `SECURITY_GUARD_INVITATIONS_ENABLED=true` on the API (default off). Ordinary membership edit cannot convert to or from security guard. Guard memberships must keep `primary_unit_id` null (enforced by API validation and a database check). Already-active guards keep gate access when the invitation flag is off.
+
+Authorization is capability-separated on the server:
+- Workspace entry: active admin, resident, or security guard (`assertCanAccessSocietyWorkspace`).
+- Community modules (billing, notices, complaints, services, household): admin or resident only (`assertCanViewSociety`).
+- Gate visitor ops (society-wide list, walk-in, check-in/out, unit list for walk-in): admin or security guard (`assertCanGateSociety`).
+- Society administration: admin only (`assertCanAdministerSociety`).
+Platform owners keep existing elevated access where helpers already allow it. Invited, suspended, removed, and expired memberships do not grant access. The last active society admin cannot be removed.
 
 Maintenance billing records amounts an administrator enters. The product does not collect card or UPI payments. There is no SMS, WhatsApp gateway, or gate hardware.
 

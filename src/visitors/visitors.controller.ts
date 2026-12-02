@@ -60,7 +60,9 @@ export class VisitorsController {
   }
 
   @Post('societies/:societyId/visitors/walk-ins')
-  @ApiOperation({ summary: 'Register a walk-in visitor (society admin)' })
+  @ApiOperation({
+    summary: 'Register a walk-in visitor (society admin or security guard)',
+  })
   @ApiCreatedResponse({
     description: 'Walk-in visitor created as PENDING (resident approval required)',
   })
@@ -111,7 +113,10 @@ export class VisitorsController {
   }
 
   @Post('visitors/:visitorId/cancel')
-  @ApiOperation({ summary: 'Cancel an eligible upcoming visitor request' })
+  @ApiOperation({
+    summary:
+      'Cancel PENDING/APPROVED visitor (creator, society admin, or own walk-in for security guard)',
+  })
   @ApiOkResponse({ description: 'Visitor cancelled' })
   async cancel(
     @CurrentUser() user: AuthenticatedUser,
@@ -122,7 +127,9 @@ export class VisitorsController {
   }
 
   @Post('visitors/:visitorId/check-in')
-  @ApiOperation({ summary: 'Check in an approved visitor (society admin)' })
+  @ApiOperation({
+    summary: 'Check in an approved visitor (society admin or security guard)',
+  })
   @ApiOkResponse({ description: 'Visitor checked in' })
   async checkIn(
     @CurrentUser() user: AuthenticatedUser,
@@ -133,7 +140,9 @@ export class VisitorsController {
   }
 
   @Post('visitors/:visitorId/check-out')
-  @ApiOperation({ summary: 'Check out a checked-in visitor (society admin)' })
+  @ApiOperation({
+    summary: 'Check out a checked-in visitor (society admin or security guard)',
+  })
   @ApiOkResponse({ description: 'Visitor checked out' })
   async checkOut(
     @CurrentUser() user: AuthenticatedUser,

@@ -4,7 +4,7 @@ import {
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { AuthorizationService } from '../authorization/authorization.service.js';
 import {
@@ -43,8 +43,10 @@ describe('MembershipsService', () => {
   const auditCreate = vi.fn();
 
   let service: MembershipsService;
+  const flagKey = 'SECURITY_GUARD_INVITATIONS_ENABLED';
 
   beforeEach(() => {
+    delete process.env[flagKey];
     assertCanAdministerSociety.mockReset().mockResolvedValue(undefined);
     assertKeepsActiveSocietyAdmin.mockReset().mockResolvedValue(undefined);
     profileFindUnique.mockReset();
@@ -87,6 +89,10 @@ describe('MembershipsService', () => {
         assertKeepsActiveSocietyAdmin,
       } as unknown as AuthorizationService,
     );
+  });
+
+  afterEach(() => {
+    delete process.env[flagKey];
   });
 
   it('lists members only for callers who can administer the society', async () => {
@@ -156,6 +162,300 @@ describe('MembershipsService', () => {
     expect(membershipCreate).not.toHaveBeenCalled();
   });
 
+  it('rejects SECURITY_GUARD create/activate/reissue while invitations are disabled', async () => {
+    process.env[flagKey] = 'false';
+
+    await expect(
+      service.create(admin, societyId, {
+        userId,
+        role: MembershipRole.SECURITY_GUARD,
+      }),
+    ).rejects.toSatisfy((error: ForbiddenException) => {
+      expect(error.getResponse()).toMatchObject({
+        message: 'Security guard invitations are not enabled',
+        code: 'FORBIDDEN',
+      });
+      return true;
+    });
+    expect(membershipCreate).not.toHaveBeenCalled();
+
+    membershipFindUnique.mockResolvedValue({
+      id: membershipId,
+      societyId,
+      userId,
+      role: MembershipRole.SECURITY_GUARD,
+      status: MembershipStatus.INVITED,
+      primaryUnitId: null,
+      invitedAt: new Date('2026-10-29T12:00:00.000Z'),
+      invitationExpiresAt: new Date('2026-11-12T12:00:00.000Z'),
+      createdAt: new Date('2026-10-29T12:00:00.000Z'),
+      updatedAt: new Date('2026-10-29T12:00:00.000Z'),
+      user: { displayName: 'Guard', email: 'g@example.com' },
+    });
+
+    await expect(
+      service.update(admin, membershipId, {
+        status: MembershipStatus.ACTIVE,
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(membershipUpdateMany).not.toHaveBeenCalled();
+
+    await expect(
+      service.update(admin, membershipId, { reissue: true }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('still invites Admin and Resident while guard invitations are disabled', async () => {
+    process.env[flagKey] = 'false';
+    profileFindUnique.mockResolvedValue({
+      id: userId,
+      displayName: 'Resident',
+      email: 'r@example.com',
+    });
+    membershipCreate.mockResolvedValue({
+      id: membershipId,
+      societyId,
+      userId,
+      role: MembershipRole.RESIDENT_USER,
+      status: MembershipStatus.INVITED,
+      primaryUnitId: null,
+      invitedAt: new Date('2026-10-29T12:00:00.000Z'),
+      invitationExpiresAt: new Date('2026-11-12T12:00:00.000Z'),
+      createdAt: new Date('2026-10-29T12:00:00.000Z'),
+      updatedAt: new Date('2026-10-29T12:00:00.000Z'),
+      user: { displayName: 'Resident', email: 'r@example.com' },
+    });
+
+    const result = await service.create(admin, societyId, {
+      userId,
+      role: MembershipRole.RESIDENT_USER,
+    });
+    expect(result.role).toBe(MembershipRole.RESIDENT_USER);
+    expect(membershipCreate).toHaveBeenCalled();
+  });
+
+  it('allows suspending an active SECURITY_GUARD while invitations are disabled', async () => {
+    process.env[flagKey] = 'false';
+    membershipFindUnique.mockResolvedValue({
+      id: membershipId,
+      societyId,
+      userId,
+      role: MembershipRole.SECURITY_GUARD,
+      status: MembershipStatus.ACTIVE,
+      primaryUnitId: null,
+      invitedAt: null,
+      invitationExpiresAt: null,
+      createdAt: new Date('2026-10-29T12:00:00.000Z'),
+      updatedAt: new Date('2026-10-29T12:00:00.000Z'),
+      user: { displayName: 'Guard', email: 'g@example.com' },
+    });
+    membershipUpdate.mockResolvedValue({
+      id: membershipId,
+      societyId,
+      userId,
+      role: MembershipRole.SECURITY_GUARD,
+      status: MembershipStatus.SUSPENDED,
+      primaryUnitId: null,
+      invitedAt: null,
+      invitationExpiresAt: null,
+      createdAt: new Date('2026-10-29T12:00:00.000Z'),
+      updatedAt: new Date('2026-10-29T12:00:00.000Z'),
+      user: { displayName: 'Guard', email: 'g@example.com' },
+    });
+
+    const result = await service.update(admin, membershipId, {
+      status: MembershipStatus.SUSPENDED,
+    });
+    expect(result.status).toBe(MembershipStatus.SUSPENDED);
+    expect(membershipUpdate).toHaveBeenCalled();
+  });
+
+  it('invites a SECURITY_GUARD with primaryUnitId null and society scope', async () => {
+    process.env[flagKey] = 'true';
+    profileFindUnique.mockResolvedValue({
+      id: userId,
+      displayName: 'Guard',
+      email: 'g@example.com',
+    });
+    membershipCreate.mockResolvedValue({
+      id: membershipId,
+      societyId,
+      userId,
+      role: MembershipRole.SECURITY_GUARD,
+      status: MembershipStatus.INVITED,
+      primaryUnitId: null,
+      invitedAt: new Date('2026-10-29T12:00:00.000Z'),
+      invitationExpiresAt: new Date('2026-11-12T12:00:00.000Z'),
+      createdAt: new Date('2026-10-29T12:00:00.000Z'),
+      updatedAt: new Date('2026-10-29T12:00:00.000Z'),
+      user: { displayName: 'Guard', email: 'g@example.com' },
+    });
+
+    const result = await service.create(admin, societyId, {
+      userId,
+      role: MembershipRole.SECURITY_GUARD,
+    });
+
+    expect(assertCanAdministerSociety).toHaveBeenCalledWith(admin, societyId);
+    expect(unitFindFirst).not.toHaveBeenCalled();
+    expect(membershipCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          societyId,
+          userId,
+          role: MembershipRole.SECURITY_GUARD,
+          status: MembershipStatus.INVITED,
+          primaryUnitId: null,
+        }),
+      }),
+    );
+    expect(result).toMatchObject({
+      role: MembershipRole.SECURITY_GUARD,
+      primaryUnitId: null,
+      status: MembershipStatus.INVITED,
+      societyId,
+    });
+  });
+
+  it('rejects SECURITY_GUARD create when a primary unit is supplied', async () => {
+    process.env[flagKey] = 'true';
+    await expect(
+      service.create(admin, societyId, {
+        userId,
+        role: MembershipRole.SECURITY_GUARD,
+        primaryUnitId: unitId,
+      }),
+    ).rejects.toSatisfy((error: BadRequestException) => {
+      expect(error.getResponse()).toMatchObject({
+        message: 'Security guard memberships cannot have a primary unit',
+        code: 'BAD_REQUEST',
+      });
+      return true;
+    });
+    expect(membershipCreate).not.toHaveBeenCalled();
+  });
+
+  it('activates an invited SECURITY_GUARD through the trusted invitation path', async () => {
+    process.env[flagKey] = 'true';
+    membershipFindUnique.mockResolvedValue({
+      id: membershipId,
+      societyId,
+      userId,
+      role: MembershipRole.SECURITY_GUARD,
+      status: MembershipStatus.INVITED,
+      primaryUnitId: null,
+      invitedAt: new Date('2026-10-29T12:00:00.000Z'),
+      invitationExpiresAt: new Date('2026-11-12T12:00:00.000Z'),
+      createdAt: new Date('2026-10-29T12:00:00.000Z'),
+      updatedAt: new Date('2026-10-29T12:00:00.000Z'),
+      user: { displayName: 'Guard', email: 'g@example.com' },
+    });
+    membershipUpdateMany.mockResolvedValue({ count: 1 });
+
+    const result = await service.update(admin, membershipId, {
+      status: MembershipStatus.ACTIVE,
+    });
+
+    expect(assertCanAdministerSociety).toHaveBeenCalledWith(admin, societyId);
+    expect(membershipUpdateMany).toHaveBeenCalled();
+    expect(result.role).toBe(MembershipRole.SECURITY_GUARD);
+  });
+
+  it('rejects converting a resident to SECURITY_GUARD through ordinary update', async () => {
+    membershipFindUnique.mockResolvedValue({
+      id: membershipId,
+      societyId,
+      userId,
+      role: MembershipRole.RESIDENT_USER,
+      status: MembershipStatus.ACTIVE,
+      primaryUnitId: unitId,
+      invitedAt: null,
+      invitationExpiresAt: null,
+      createdAt: new Date('2026-10-29T12:00:00.000Z'),
+      updatedAt: new Date('2026-10-29T12:00:00.000Z'),
+      user: { displayName: 'Resident', email: 'r@example.com' },
+    });
+
+    await expect(
+      service.update(admin, membershipId, {
+        role: MembershipRole.SECURITY_GUARD,
+      }),
+    ).rejects.toSatisfy((error: BadRequestException) => {
+      expect(error.getResponse()).toMatchObject({
+        code: 'BAD_REQUEST',
+      });
+      return true;
+    });
+    expect(membershipUpdate).not.toHaveBeenCalled();
+  });
+
+  it('rejects converting a SECURITY_GUARD to resident through ordinary update', async () => {
+    membershipFindUnique.mockResolvedValue({
+      id: membershipId,
+      societyId,
+      userId,
+      role: MembershipRole.SECURITY_GUARD,
+      status: MembershipStatus.ACTIVE,
+      primaryUnitId: null,
+      invitedAt: null,
+      invitationExpiresAt: null,
+      createdAt: new Date('2026-10-29T12:00:00.000Z'),
+      updatedAt: new Date('2026-10-29T12:00:00.000Z'),
+      user: { displayName: 'Guard', email: 'g@example.com' },
+    });
+
+    await expect(
+      service.update(admin, membershipId, {
+        role: MembershipRole.RESIDENT_USER,
+      }),
+    ).rejects.toSatisfy((error: BadRequestException) => {
+      expect(error.getResponse()).toMatchObject({
+        message:
+          'Security guard role cannot be changed through membership edit. Invite a new guard membership instead.',
+        code: 'BAD_REQUEST',
+      });
+      return true;
+    });
+    expect(membershipUpdate).not.toHaveBeenCalled();
+  });
+
+  it('rejects unauthorized create for SECURITY_GUARD when administer check fails', async () => {
+    process.env[flagKey] = 'true';
+    assertCanAdministerSociety.mockRejectedValue(new ForbiddenException());
+
+    await expect(
+      service.create(admin, societyId, {
+        userId,
+        role: MembershipRole.SECURITY_GUARD,
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(membershipCreate).not.toHaveBeenCalled();
+  });
+
+  it('reissues a SECURITY_GUARD invitation when invitations are enabled', async () => {
+    process.env[flagKey] = 'true';
+    membershipFindUnique.mockResolvedValue({
+      id: membershipId,
+      societyId,
+      userId,
+      role: MembershipRole.SECURITY_GUARD,
+      status: MembershipStatus.INVITED,
+      primaryUnitId: null,
+      invitedAt: new Date('2026-10-29T12:00:00.000Z'),
+      invitationExpiresAt: new Date('2026-11-12T12:00:00.000Z'),
+      createdAt: new Date('2026-10-29T12:00:00.000Z'),
+      updatedAt: new Date('2026-10-29T12:00:00.000Z'),
+      user: { displayName: 'Guard', email: 'g@example.com' },
+    });
+    membershipUpdateMany.mockResolvedValue({ count: 1 });
+
+    const result = await service.update(admin, membershipId, {
+      reissue: true,
+    });
+    expect(result.role).toBe(MembershipRole.SECURITY_GUARD);
+    expect(membershipUpdateMany).toHaveBeenCalled();
+  });
+
   it('rejects create when the user profile does not exist', async () => {
     profileFindUnique.mockResolvedValue(null);
 
@@ -215,7 +515,17 @@ describe('MembershipsService', () => {
     membershipFindUnique.mockResolvedValue({
       id: membershipId,
       societyId,
+      userId,
+      role: MembershipRole.RESIDENT_USER,
+      status: MembershipStatus.INVITED,
+      primaryUnitId: null,
+      invitedAt: new Date('2026-10-29T12:00:00.000Z'),
+      invitationExpiresAt: new Date('2026-11-12T12:00:00.000Z'),
+      createdAt: new Date('2026-10-29T12:00:00.000Z'),
+      updatedAt: new Date('2026-10-29T12:00:00.000Z'),
+      user: { displayName: 'Resident', email: 'r@example.com' },
     });
+    membershipUpdateMany.mockResolvedValue({ count: 1 });
     membershipUpdate.mockResolvedValue({
       id: membershipId,
       societyId,

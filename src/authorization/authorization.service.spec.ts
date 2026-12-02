@@ -125,6 +125,67 @@ describe('AuthorizationService', () => {
     expect(findFirst).not.toHaveBeenCalled();
   });
 
+  it('lets an active security guard enter the society workspace and gate', async () => {
+    const societyId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    findFirst.mockResolvedValue({
+      id: 'membership-guard',
+      societyId,
+      userId: user.id,
+      role: MembershipRole.SECURITY_GUARD,
+      status: MembershipStatus.ACTIVE,
+      primaryUnitId: null,
+    });
+
+    await expect(
+      service.assertCanAccessSocietyWorkspace(user, societyId),
+    ).resolves.toMatchObject({ role: MembershipRole.SECURITY_GUARD });
+    await expect(
+      service.assertCanGateSociety(user, societyId),
+    ).resolves.toMatchObject({ role: MembershipRole.SECURITY_GUARD });
+  });
+
+  it('denies security guards community view and administration', async () => {
+    const societyId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    findFirst.mockResolvedValue(null);
+
+    await expect(
+      service.assertCanViewSociety(user, societyId),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          role: {
+            in: [MembershipRole.SOCIETY_ADMIN, MembershipRole.RESIDENT_USER],
+          },
+        }),
+      }),
+    );
+
+    findFirst.mockClear().mockResolvedValue(null);
+    await expect(
+      service.assertCanAdministerSociety(user, societyId),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          role: { in: [MembershipRole.SOCIETY_ADMIN] },
+        }),
+      }),
+    );
+  });
+
+  it('denies suspended security guards workspace and gate access', async () => {
+    const societyId = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+    findFirst.mockResolvedValue(null);
+
+    await expect(
+      service.assertCanAccessSocietyWorkspace(user, societyId),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      service.assertCanGateSociety(user, societyId),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
   it('lets platform owners search the whole platform', async () => {
     await expect(
       service.resolveUserSearchScope(

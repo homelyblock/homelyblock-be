@@ -421,11 +421,15 @@ export class HouseholdsService {
     userId: string,
     societyId: string,
   ): Promise<MembershipContext> {
+    // Community “own household” only — security guards must not use this path.
     const membership = await this.prisma.societyMembership.findFirst({
       where: {
         userId,
         societyId,
         status: MembershipStatus.ACTIVE,
+        role: {
+          in: [MembershipRole.SOCIETY_ADMIN, MembershipRole.RESIDENT_USER],
+        },
       },
       select: {
         id: true,

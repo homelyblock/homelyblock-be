@@ -34,7 +34,8 @@ export class UnitsController {
 
   @Get()
   @ApiOperation({
-    summary: 'List units in a society (active society admins and platform owners)',
+    summary:
+      'List units in a society (admins, security guards, and platform owners; walk-in selection)',
   })
   @ApiOkResponse({ description: 'Unit list' })
   async list(

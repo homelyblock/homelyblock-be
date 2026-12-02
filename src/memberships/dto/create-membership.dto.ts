@@ -12,11 +12,19 @@ export class CreateMembershipDto {
   userId!: string;
 
   @ApiProperty({
-    enum: [MembershipRole.SOCIETY_ADMIN, MembershipRole.RESIDENT_USER],
+    enum: [
+      MembershipRole.SOCIETY_ADMIN,
+      MembershipRole.RESIDENT_USER,
+      MembershipRole.SECURITY_GUARD,
+    ],
     description:
-      'Society membership role only; platform roles are not assignable',
+      'Admin-invitable society roles (admin, resident, or security guard). Security guards must not include primaryUnitId. Platform roles are never assignable here.',
   })
-  @IsIn([MembershipRole.SOCIETY_ADMIN, MembershipRole.RESIDENT_USER])
+  @IsIn([
+    MembershipRole.SOCIETY_ADMIN,
+    MembershipRole.RESIDENT_USER,
+    MembershipRole.SECURITY_GUARD,
+  ])
   role!: MembershipRole;
 
   @ApiPropertyOptional({
@@ -31,7 +39,8 @@ export class CreateMembershipDto {
 
   @ApiPropertyOptional({
     format: 'uuid',
-    description: 'Optional primary unit in this society',
+    description:
+      'Optional primary unit in this society. Not allowed for SECURITY_GUARD.',
   })
   @IsOptional()
   @IsUUID()

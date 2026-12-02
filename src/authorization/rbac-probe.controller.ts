@@ -77,12 +77,13 @@ export class RbacProbeController {
     MembershipRole.RESIDENT_USER,
   ])
   @ApiOperation({
-    summary: 'Society-member probe (admin or resident) for a specific society',
+    summary:
+      'Society community-member probe (admin or resident). Security guards are excluded.',
   })
-  @ApiOkResponse({ description: 'Caller is an active member of the society' })
+  @ApiOkResponse({ description: 'Caller is an active admin or resident' })
   @ApiUnauthorizedResponse({ description: 'Missing or invalid access token' })
   @ApiForbiddenResponse({
-    description: 'Not an active member of this society',
+    description: 'Not an active admin or resident of this society',
   })
   societyMembers(
     @Param('societyId') societyId: string,
@@ -93,6 +94,65 @@ export class RbacProbeController {
       data: {
         allowed: true,
         scope: 'society_member',
+        societyId,
+        userId: user.id,
+        membershipRole: membership.role,
+      },
+    };
+  }
+
+  @Get('societies/:societyId/workspace')
+  @RequireSocietyRoles([
+    MembershipRole.SOCIETY_ADMIN,
+    MembershipRole.RESIDENT_USER,
+    MembershipRole.SECURITY_GUARD,
+  ])
+  @ApiOperation({
+    summary: 'Society workspace probe (admin, resident, or security guard)',
+  })
+  @ApiOkResponse({ description: 'Caller may enter the society workspace' })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid access token' })
+  @ApiForbiddenResponse({
+    description: 'Not an active workspace member of this society',
+  })
+  societyWorkspace(
+    @Param('societyId') societyId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @CurrentSocietyMembership() membership: AuthorizedSocietyMembership,
+  ) {
+    return {
+      data: {
+        allowed: true,
+        scope: 'society_workspace',
+        societyId,
+        userId: user.id,
+        membershipRole: membership.role,
+      },
+    };
+  }
+
+  @Get('societies/:societyId/gate')
+  @RequireSocietyRoles([
+    MembershipRole.SOCIETY_ADMIN,
+    MembershipRole.SECURITY_GUARD,
+  ])
+  @ApiOperation({
+    summary: 'Society gate probe (admin or security guard)',
+  })
+  @ApiOkResponse({ description: 'Caller may perform gate visitor operations' })
+  @ApiUnauthorizedResponse({ description: 'Missing or invalid access token' })
+  @ApiForbiddenResponse({
+    description: 'Not an active gate operator for this society',
+  })
+  societyGate(
+    @Param('societyId') societyId: string,
+    @CurrentUser() user: AuthenticatedUser,
+    @CurrentSocietyMembership() membership: AuthorizedSocietyMembership,
+  ) {
+    return {
+      data: {
+        allowed: true,
+        scope: 'society_gate',
         societyId,
         userId: user.id,
         membershipRole: membership.role,

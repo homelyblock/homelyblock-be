@@ -14,7 +14,12 @@ import {
 } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
-import type { PlatformRole as PlatformRoleType } from './roles.js';
+import {
+  SOCIETY_COMMUNITY_ROLES,
+  SOCIETY_GATE_ROLES,
+  SOCIETY_WORKSPACE_ROLES,
+  type PlatformRole as PlatformRoleType,
+} from './roles.js';
 
 export type UserSearchScope =
   | { type: 'platform' }
@@ -125,6 +130,7 @@ export class AuthorizationService {
 
   /**
    * Platform owners or ACTIVE SOCIETY_ADMIN of the target society.
+   * Does not include security guards or residents.
    */
   async assertCanAdministerSociety(
     user: AuthenticatedUser,
@@ -141,7 +147,27 @@ export class AuthorizationService {
   }
 
   /**
-   * Platform owners or any ACTIVE society membership (admin or resident).
+   * Platform owners or ACTIVE admin / resident / security guard.
+   * Society shell entry only — not community modules or admin directories.
+   */
+  async assertCanAccessSocietyWorkspace(
+    user: AuthenticatedUser,
+    societyId: string,
+  ): Promise<AuthorizedSocietyMembership | null> {
+    if (user.platformRole === PlatformRole.PLATFORM_OWNER) {
+      await this.ensureSocietyExists(societyId);
+      return null;
+    }
+
+    return this.assertSocietyRoles(user.id, societyId, [
+      ...SOCIETY_WORKSPACE_ROLES,
+    ]);
+  }
+
+  /**
+   * Platform owners or ACTIVE admin / resident.
+   * Community modules (billing, notices, complaints, services, household).
+   * Security guards are excluded — fail closed.
    */
   async assertCanViewSociety(
     user: AuthenticatedUser,
@@ -153,9 +179,24 @@ export class AuthorizationService {
     }
 
     return this.assertSocietyRoles(user.id, societyId, [
-      MembershipRole.SOCIETY_ADMIN,
-      MembershipRole.RESIDENT_USER,
+      ...SOCIETY_COMMUNITY_ROLES,
     ]);
+  }
+
+  /**
+   * Platform owners or ACTIVE society admin / security guard.
+   * Gate operations only (visitor list scope, walk-in, check-in/out).
+   */
+  async assertCanGateSociety(
+    user: AuthenticatedUser,
+    societyId: string,
+  ): Promise<AuthorizedSocietyMembership | null> {
+    if (user.platformRole === PlatformRole.PLATFORM_OWNER) {
+      await this.ensureSocietyExists(societyId);
+      return null;
+    }
+
+    return this.assertSocietyRoles(user.id, societyId, [...SOCIETY_GATE_ROLES]);
   }
 
   /**
