@@ -13,6 +13,7 @@ import {
   PlatformRole,
   Prisma,
   UnitStatus,
+  VisitorClass,
   VisitorEntryType,
   VisitorStatus,
 } from '../generated/prisma/client.js';
@@ -79,6 +80,7 @@ export class VisitorsService {
         vehicleNumber: optionalTrim(dto.vehicleNumber),
         notes: optionalTrim(dto.notes),
         entryType: VisitorEntryType.EXPECTED,
+        visitorClass: VisitorClass.IRREGULAR,
         status: VisitorStatus.PENDING,
         createdByUserId: user.id,
       },
@@ -132,6 +134,7 @@ export class VisitorsService {
         vehicleNumber: optionalTrim(dto.vehicleNumber),
         notes: optionalTrim(dto.notes),
         entryType: VisitorEntryType.WALK_IN,
+        visitorClass: VisitorClass.IRREGULAR,
         status: VisitorStatus.PENDING,
         createdByUserId: user.id,
       },

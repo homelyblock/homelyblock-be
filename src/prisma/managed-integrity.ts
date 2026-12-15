@@ -19,6 +19,8 @@ export const MANAGED_INTEGRITY_CONSTRAINTS = [
   'maintenance_bills_config_id_society_id_fkey',
   'maintenance_bills_open_period_key_key',
   'household_members_active_name_key_key',
+  'service_provider_unit_associations_unit_society_fkey',
+  'regular_visitor_accesses_unit_society_fkey',
 ] as const;
 
 const NAME = MANAGED_INTEGRITY_CONSTRAINTS.join('|');

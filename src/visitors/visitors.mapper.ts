@@ -1,5 +1,6 @@
 import type {
   Visitor,
+  VisitorClass,
   VisitorEntryType,
   VisitorStatus,
 } from '../generated/prisma/client.js';
@@ -18,6 +19,8 @@ export type VisitorDto = {
   vehicleNumber: string | null;
   notes: string | null;
   entryType: VisitorEntryType;
+  visitorClass: VisitorClass;
+  regularAccessId: string | null;
   status: VisitorStatus;
   createdByUserId: string;
   decisionByUserId: string | null;
@@ -59,6 +62,8 @@ export function toVisitorDto(
     vehicleNumber: visitor.vehicleNumber,
     notes: visitor.notes,
     entryType: visitor.entryType,
+    visitorClass: visitor.visitorClass,
+    regularAccessId: visitor.regularAccessId,
     status: visitor.status,
     createdByUserId: visitor.createdByUserId,
     decisionByUserId: visitor.decisionByUserId,

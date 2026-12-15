@@ -10,7 +10,11 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
-import { ServiceCategory } from '../../generated/prisma/client.js';
+import {
+  ProviderKind,
+  ServiceCategory,
+  VerificationStatus,
+} from '../../generated/prisma/client.js';
 
 export class ListServicesQueryDto {
   @ApiPropertyOptional({ default: 1 })
@@ -32,6 +36,16 @@ export class ListServicesQueryDto {
   @IsOptional()
   @IsEnum(ServiceCategory)
   category?: ServiceCategory;
+
+  @ApiPropertyOptional({ enum: ProviderKind })
+  @IsOptional()
+  @IsEnum(ProviderKind)
+  providerKind?: ProviderKind;
+
+  @ApiPropertyOptional({ enum: VerificationStatus })
+  @IsOptional()
+  @IsEnum(VerificationStatus)
+  verificationStatus?: VerificationStatus;
 
   @ApiPropertyOptional({
     description:

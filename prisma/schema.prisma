@@ -166,6 +166,76 @@ enum ServiceCategory {
   INTERNET_CABLE
   APPLIANCE_REPAIR
   OTHER
+  COOK
+  MAID
+  DRIVER
+  MILK_DELIVERY
+  NEWSPAPER
+  OTHER_DOMESTIC
+}
+
+enum ProviderKind {
+  VENDOR
+  HOUSEHOLD_STAFF
+}
+
+enum VerificationStatus {
+  UNVERIFIED
+  PENDING
+  VERIFIED
+  REJECTED
+  SUSPENDED
+}
+
+enum EmploymentStatus {
+  ACTIVE
+  INACTIVE
+  SUSPENDED
+  TERMINATED
+}
+
+enum VisitorClass {
+  REGULAR
+  IRREGULAR
+}
+
+enum IdentityDocumentType {
+  PAN
+  DRIVING_LICENSE
+  VOTER_ID
+  PASSPORT
+  OTHER
+  /// Optional; consent-gated. Never store or return a full Aadhaar number.
+  AADHAAR
+}
+
+/// Side of a multi-image identity document (Aadhaar front/back).
+enum IdentityDocumentSide {
+  SINGLE
+  FRONT
+  BACK
+}
+
+enum IdentityDocumentOwnerType {
+  SERVICE_PROVIDER
+  SECURITY_GUARD
+}
+
+enum RegularAccessStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+  EXPIRED
+  REVOKED
+}
+
+enum AssociationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  SUSPENDED
+  ENDED
 }
 
 enum HouseholdRelationship {
@@ -201,7 +271,15 @@ model UserProfile {
   complaintComments     ComplaintComment[]  @relation("ComplaintCommentAuthor")
   complaintAttachments  ComplaintAttachment[] @relation("ComplaintAttachmentUploader")
   serviceProvidersCreated ServiceProvider[]  @relation("ServiceProviderCreator")
+  serviceProvidersVerified ServiceProvider[] @relation("ServiceProviderVerifier")
   householdMembersCreated HouseholdMember[] @relation("HouseholdMemberCreator")
+  unitAssociationsCreated ServiceProviderUnitAssociation[] @relation("UnitAssociationCreator")
+  unitAssociationsApproved ServiceProviderUnitAssociation[] @relation("UnitAssociationApprover")
+  identityDocumentsUploaded IdentityDocument[] @relation("IdentityDocumentUploader")
+  identityDocumentConsents IdentityDocument[] @relation("IdentityDocumentConsent")
+  regularAccessesCreated RegularVisitorAccess[] @relation("RegularAccessCreator")
+  regularAccessesApproved RegularVisitorAccess[] @relation("RegularAccessApprover")
+  securityGuardProfilesVerified SecurityGuardProfile[] @relation("SecurityGuardProfileVerifier")
   auditLogs             AuditLog[]
   platformSettingsUpdates PlatformSetting[]
 
@@ -246,6 +324,10 @@ model Society {
   maintenancePayments       MaintenancePayment[]
   complaints                Complaint[]
   serviceProviders          ServiceProvider[]
+  unitAssociations          ServiceProviderUnitAssociation[]
+  identityDocuments         IdentityDocument[]
+  regularVisitorAccesses    RegularVisitorAccess[]
+  securityGuardProfiles     SecurityGuardProfile[]
   auditLogs                 AuditLog[]
 
   @@map("societies")
@@ -263,6 +345,8 @@ model Building {
   units                     Unit[]
   notices                   Notice[]
   visitors                  Visitor[]
+  unitAssociations          ServiceProviderUnitAssociation[]
+  regularVisitorAccesses    RegularVisitorAccess[]
   maintenanceConfigurations MaintenanceConfiguration[]
   maintenanceBills          MaintenanceBill[]
   complaints                Complaint[]
@@ -287,6 +371,8 @@ model Unit {
   primaryForMemberships     SocietyMembership[]
   notices                   Notice[]
   visitors                  Visitor[]
+  unitAssociations          ServiceProviderUnitAssociation[]
+  regularVisitorAccesses    RegularVisitorAccess[]
   maintenanceConfigurations MaintenanceConfiguration[]
   maintenanceBills          MaintenanceBill[]
   complaints                Complaint[]
@@ -319,6 +405,7 @@ model SocietyMembership {
   /// that mixed-nullability key; do not replace it with a single-column foreign key.
   primaryUnit      Unit?             @relation(fields: [primaryUnitId], references: [id], onDelete: SetNull)
   householdMembers HouseholdMember[]
+  securityGuardProfile SecurityGuardProfile?
 
   @@unique([societyId, userId])
   @@index([societyId, status])
@@ -405,6 +492,8 @@ model Visitor {
   vehicleNumber    String?          @map("vehicle_number")
   notes            String?
   entryType        VisitorEntryType @map("entry_type")
+  visitorClass     VisitorClass     @default(IRREGULAR) @map("visitor_class")
+  regularAccessId  String?          @map("regular_access_id") @db.Uuid
   status           VisitorStatus    @default(PENDING)
   createdByUserId  String           @map("created_by_user_id") @db.Uuid
   decisionByUserId String?          @map("decision_by_user_id") @db.Uuid
@@ -414,17 +503,20 @@ model Visitor {
   createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  society    Society      @relation(fields: [societyId], references: [id], onDelete: Restrict)
-  building   Building     @relation(fields: [buildingId, societyId], references: [id, societyId], onDelete: Restrict)
-  unit       Unit         @relation(fields: [unitId, buildingId, societyId], references: [id, buildingId, societyId], onDelete: Restrict)
-  createdBy  UserProfile  @relation("VisitorCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
-  decisionBy UserProfile? @relation("VisitorDecider", fields: [decisionByUserId], references: [id], onDelete: SetNull)
+  society       Society               @relation(fields: [societyId], references: [id], onDelete: Restrict)
+  building      Building              @relation(fields: [buildingId, societyId], references: [id, societyId], onDelete: Restrict)
+  unit          Unit                  @relation(fields: [unitId, buildingId, societyId], references: [id, buildingId, societyId], onDelete: Restrict)
+  createdBy     UserProfile           @relation("VisitorCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  decisionBy    UserProfile?          @relation("VisitorDecider", fields: [decisionByUserId], references: [id], onDelete: SetNull)
+  regularAccess RegularVisitorAccess? @relation(fields: [regularAccessId], references: [id], onDelete: SetNull)
 
   @@index([societyId, status, createdAt])
   @@index([societyId, expectedAt])
   @@index([unitId, expectedAt])
   @@index([unitId, createdAt])
   @@index([createdByUserId, createdAt])
+  @@index([regularAccessId, createdAt])
+  @@index([societyId, visitorClass, status])
   @@map("visitors")
 }
 
@@ -631,26 +723,162 @@ model ComplaintAttachment {
 }
 
 model ServiceProvider {
-  id               String          @id @default(uuid()) @db.Uuid
-  societyId        String          @map("society_id") @db.Uuid
-  name             String
-  category         ServiceCategory
-  description      String?
-  contactPerson    String?         @map("contact_person")
-  phone            String
-  whatsappNumber   String?         @map("whatsapp_number")
-  address          String?
-  isActive         Boolean         @default(true) @map("is_active")
-  createdByUserId  String          @map("created_by_user_id") @db.Uuid
-  createdAt        DateTime        @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime        @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id                     String             @id @default(uuid()) @db.Uuid
+  societyId              String             @map("society_id") @db.Uuid
+  name                   String
+  category               ServiceCategory
+  providerKind           ProviderKind       @default(VENDOR) @map("provider_kind")
+  description            String?
+  contactPerson          String?            @map("contact_person")
+  phone                  String
+  whatsappNumber         String?            @map("whatsapp_number")
+  address                String?
+  photoStorageKey        String?            @map("photo_storage_key")
+  currentAddress         String?            @map("current_address")
+  permanentAddress       String?            @map("permanent_address")
+  emergencyContactName   String?            @map("emergency_contact_name")
+  emergencyContactPhone  String?            @map("emergency_contact_phone")
+  verificationStatus     VerificationStatus @default(UNVERIFIED) @map("verification_status")
+  verifiedAt             DateTime?          @map("verified_at") @db.Timestamptz(6)
+  verifiedByUserId       String?            @map("verified_by_user_id") @db.Uuid
+  employmentStartAt      DateTime?          @map("employment_start_at") @db.Timestamptz(6)
+  employmentEndAt        DateTime?          @map("employment_end_at") @db.Timestamptz(6)
+  isActive               Boolean            @default(true) @map("is_active")
+  createdByUserId        String             @map("created_by_user_id") @db.Uuid
+  createdAt              DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  society   Society     @relation(fields: [societyId], references: [id], onDelete: Restrict)
-  createdBy UserProfile @relation("ServiceProviderCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  society          Society                          @relation(fields: [societyId], references: [id], onDelete: Restrict)
+  createdBy        UserProfile                      @relation("ServiceProviderCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  verifiedBy       UserProfile?                     @relation("ServiceProviderVerifier", fields: [verifiedByUserId], references: [id], onDelete: SetNull)
+  unitAssociations ServiceProviderUnitAssociation[]
+  regularAccesses  RegularVisitorAccess[]
 
   @@index([societyId, isActive, category])
   @@index([societyId, name])
+  @@index([societyId, providerKind, isActive])
+  @@index([societyId, verificationStatus])
   @@map("service_providers")
+}
+
+model ServiceProviderUnitAssociation {
+  id                String            @id @default(uuid()) @db.Uuid
+  serviceProviderId String            @map("service_provider_id") @db.Uuid
+  societyId         String            @map("society_id") @db.Uuid
+  buildingId        String            @map("building_id") @db.Uuid
+  unitId            String            @map("unit_id") @db.Uuid
+  employmentStartAt DateTime          @map("employment_start_at") @db.Timestamptz(6)
+  employmentEndAt   DateTime?         @map("employment_end_at") @db.Timestamptz(6)
+  status            AssociationStatus @default(PENDING)
+  approvedByUserId  String?           @map("approved_by_user_id") @db.Uuid
+  approvedAt        DateTime?         @map("approved_at") @db.Timestamptz(6)
+  createdByUserId   String            @map("created_by_user_id") @db.Uuid
+  createdAt         DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  serviceProvider ServiceProvider @relation(fields: [serviceProviderId], references: [id], onDelete: Restrict)
+  society         Society         @relation(fields: [societyId], references: [id], onDelete: Restrict)
+  building        Building        @relation(fields: [buildingId, societyId], references: [id, societyId], onDelete: Restrict)
+  unit            Unit            @relation(fields: [unitId, buildingId, societyId], references: [id, buildingId, societyId], onDelete: Restrict)
+  createdBy       UserProfile     @relation("UnitAssociationCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  approvedBy      UserProfile?    @relation("UnitAssociationApprover", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+
+  @@unique([serviceProviderId, unitId])
+  @@index([societyId, status])
+  @@index([unitId, status])
+  @@index([serviceProviderId, status])
+  @@map("service_provider_unit_associations")
+}
+
+/// Encrypted identity documents. No plaintext document numbers are stored.
+model IdentityDocument {
+  id               String                     @id @default(uuid()) @db.Uuid
+  ownerType        IdentityDocumentOwnerType  @map("owner_type")
+  ownerId          String                     @map("owner_id") @db.Uuid
+  societyId        String                     @map("society_id") @db.Uuid
+  documentType     IdentityDocumentType       @map("document_type")
+  documentSide     IdentityDocumentSide       @default(SINGLE) @map("document_side")
+  consentGivenAt   DateTime                   @map("consent_given_at") @db.Timestamptz(6)
+  consentByUserId  String                     @map("consent_by_user_id") @db.Uuid
+  storageKey       String                     @unique @map("storage_key")
+  contentType      String                     @map("content_type")
+  sizeBytes        Int                        @map("size_bytes")
+  ciphertextMeta   Json?                      @map("ciphertext_meta")
+  /// Masked reference only (e.g. last 4 of Aadhaar). Never store a full Aadhaar number.
+  displayLastFour  String?                    @map("display_last_four")
+  originalFilename String                     @map("original_filename")
+  uploadedByUserId String                     @map("uploaded_by_user_id") @db.Uuid
+  createdAt        DateTime                   @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  society    Society     @relation(fields: [societyId], references: [id], onDelete: Restrict)
+  consentBy  UserProfile @relation("IdentityDocumentConsent", fields: [consentByUserId], references: [id], onDelete: Restrict)
+  uploadedBy UserProfile @relation("IdentityDocumentUploader", fields: [uploadedByUserId], references: [id], onDelete: Restrict)
+
+  @@index([ownerType, ownerId, createdAt])
+  @@index([societyId, createdAt])
+  @@index([ownerType, ownerId, documentType, documentSide])
+  @@map("identity_documents")
+}
+
+model SecurityGuardProfile {
+  id                    String             @id @default(uuid()) @db.Uuid
+  membershipId          String             @unique @map("membership_id") @db.Uuid
+  societyId             String             @map("society_id") @db.Uuid
+  employeeId            String?            @map("employee_id")
+  employer              String?
+  joiningDate           DateTime?          @map("joining_date") @db.Date
+  shiftAssignment       String?            @map("shift_assignment")
+  employmentStatus      EmploymentStatus   @default(ACTIVE) @map("employment_status")
+  photoStorageKey       String?            @map("photo_storage_key")
+  currentAddress        String?            @map("current_address")
+  permanentAddress      String?            @map("permanent_address")
+  emergencyContactName  String?            @map("emergency_contact_name")
+  emergencyContactPhone String?            @map("emergency_contact_phone")
+  verificationStatus    VerificationStatus @default(UNVERIFIED) @map("verification_status")
+  verifiedAt            DateTime?          @map("verified_at") @db.Timestamptz(6)
+  verifiedByUserId      String?            @map("verified_by_user_id") @db.Uuid
+  createdAt             DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  membership SocietyMembership @relation(fields: [membershipId], references: [id], onDelete: Restrict)
+  society    Society           @relation(fields: [societyId], references: [id], onDelete: Restrict)
+  verifiedBy UserProfile?      @relation("SecurityGuardProfileVerifier", fields: [verifiedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([societyId, employmentStatus])
+  @@index([societyId, verificationStatus])
+  @@map("security_guard_profiles")
+}
+
+model RegularVisitorAccess {
+  id                String              @id @default(uuid()) @db.Uuid
+  serviceProviderId String              @map("service_provider_id") @db.Uuid
+  societyId         String              @map("society_id") @db.Uuid
+  buildingId        String              @map("building_id") @db.Uuid
+  unitId            String              @map("unit_id") @db.Uuid
+  validFrom         DateTime            @map("valid_from") @db.Timestamptz(6)
+  validTo           DateTime            @map("valid_to") @db.Timestamptz(6)
+  status            RegularAccessStatus @default(PENDING)
+  /// Weekly windows: [{ daysOfWeek: number[], startTime: "HH:mm", endTime: "HH:mm" }]
+  schedule          Json
+  purpose           String?
+  approvedByUserId  String?             @map("approved_by_user_id") @db.Uuid
+  approvedAt        DateTime?           @map("approved_at") @db.Timestamptz(6)
+  createdByUserId   String              @map("created_by_user_id") @db.Uuid
+  createdAt         DateTime            @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime            @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  serviceProvider ServiceProvider @relation(fields: [serviceProviderId], references: [id], onDelete: Restrict)
+  society         Society         @relation(fields: [societyId], references: [id], onDelete: Restrict)
+  building        Building        @relation(fields: [buildingId, societyId], references: [id, societyId], onDelete: Restrict)
+  unit            Unit            @relation(fields: [unitId, buildingId, societyId], references: [id, buildingId, societyId], onDelete: Restrict)
+  createdBy       UserProfile     @relation("RegularAccessCreator", fields: [createdByUserId], references: [id], onDelete: Restrict)
+  approvedBy      UserProfile?    @relation("RegularAccessApprover", fields: [approvedByUserId], references: [id], onDelete: SetNull)
+  visits          Visitor[]
+
+  @@index([societyId, status, validTo])
+  @@index([unitId, status])
+  @@index([serviceProviderId, status])
+  @@map("regular_visitor_accesses")
 }
 
 model AuditLog {

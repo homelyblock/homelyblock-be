@@ -19,6 +19,8 @@ import { PlatformStatsModule } from './platform-stats/platform-stats.module.js';
 import { NoticesModule } from './notices/notices.module.js';
 import { DashboardModule } from './dashboard/dashboard.module.js';
 import { HouseholdsModule } from './households/households.module.js';
+import { IdentityDocumentsModule } from './identity-documents/identity-documents.module.js';
+import { SecurityGuardsModule } from './security-guards/security-guards.module.js';
 import { ServiceDirectoryModule } from './service-directory/service-directory.module.js';
 import { SocietiesModule } from './societies/societies.module.js';
 import { ThemesModule } from './themes/themes.module.js';
@@ -46,7 +48,9 @@ import { VisitorsModule } from './visitors/visitors.module.js';
     VisitorsModule,
     BillingModule,
     ComplaintsModule,
+    IdentityDocumentsModule,
     ServiceDirectoryModule,
+    SecurityGuardsModule,
     HouseholdsModule,
     DashboardModule,
     HealthModule,

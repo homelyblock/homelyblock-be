@@ -20,8 +20,11 @@ import { CurrentUser } from '../auth/current-user.decorator.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
 import { AuthorizationGuard } from '../authorization/authorization.guard.js';
 import { CreateExpectedVisitorDto } from './dto/create-expected-visitor.dto.js';
+import { CreateRegularAccessDto } from './dto/create-regular-access.dto.js';
 import { CreateWalkInVisitorDto } from './dto/create-walk-in-visitor.dto.js';
+import { ListRegularAccessQueryDto } from './dto/list-regular-access-query.dto.js';
 import { ListVisitorsQueryDto } from './dto/list-visitors-query.dto.js';
+import { RegularAccessService } from './regular-access.service.js';
 import { VisitorsService } from './visitors.service.js';
 
 @ApiTags('visitors')
@@ -29,7 +32,10 @@ import { VisitorsService } from './visitors.service.js';
 @Controller()
 @UseGuards(AuthGuard, AuthorizationGuard)
 export class VisitorsController {
-  constructor(private readonly visitorsService: VisitorsService) {}
+  constructor(
+    private readonly visitorsService: VisitorsService,
+    private readonly regularAccess: RegularAccessService,
+  ) {}
 
   @Get('societies/:societyId/visitors')
   @ApiOperation({ summary: 'List visitors (scoped by role)' })
@@ -150,5 +156,85 @@ export class VisitorsController {
   ) {
     const visitor = await this.visitorsService.checkOut(user, visitorId);
     return { data: visitor };
+  }
+
+  @Get('societies/:societyId/regular-visitor-accesses')
+  @ApiOperation({ summary: 'List regular visitor access grants' })
+  async listRegularAccess(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('societyId', ParseUUIDPipe) societyId: string,
+    @Query() query: ListRegularAccessQueryDto,
+  ) {
+    const data = await this.regularAccess.list(user, societyId, query);
+    return { data };
+  }
+
+  @Post('societies/:societyId/regular-visitor-accesses')
+  @ApiCreatedResponse({ description: 'Regular visitor access created' })
+  async createRegularAccess(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('societyId', ParseUUIDPipe) societyId: string,
+    @Body() body: CreateRegularAccessDto,
+  ) {
+    const data = await this.regularAccess.create(user, societyId, body);
+    return { data };
+  }
+
+  @Get('regular-visitor-accesses/:accessId')
+  async getRegularAccess(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('accessId', ParseUUIDPipe) accessId: string,
+  ) {
+    const data = await this.regularAccess.get(user, accessId);
+    return { data };
+  }
+
+  @Post('regular-visitor-accesses/:accessId/approve')
+  async approveRegularAccess(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('accessId', ParseUUIDPipe) accessId: string,
+  ) {
+    const data = await this.regularAccess.decide(user, accessId, 'APPROVED');
+    return { data };
+  }
+
+  @Post('regular-visitor-accesses/:accessId/reject')
+  async rejectRegularAccess(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('accessId', ParseUUIDPipe) accessId: string,
+  ) {
+    const data = await this.regularAccess.decide(user, accessId, 'REJECTED');
+    return { data };
+  }
+
+  @Post('regular-visitor-accesses/:accessId/suspend')
+  async suspendRegularAccess(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('accessId', ParseUUIDPipe) accessId: string,
+  ) {
+    const data = await this.regularAccess.decide(user, accessId, 'SUSPENDED');
+    return { data };
+  }
+
+  @Post('regular-visitor-accesses/:accessId/revoke')
+  async revokeRegularAccess(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('accessId', ParseUUIDPipe) accessId: string,
+  ) {
+    const data = await this.regularAccess.decide(user, accessId, 'REVOKED');
+    return { data };
+  }
+
+  @Post('regular-visitor-accesses/:accessId/check-in')
+  @ApiOperation({
+    summary:
+      'Gate check-in for an approved regular access grant (creates a REGULAR visit)',
+  })
+  async checkInRegularAccess(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('accessId', ParseUUIDPipe) accessId: string,
+  ) {
+    const data = await this.regularAccess.checkIn(user, accessId);
+    return { data };
   }
 }

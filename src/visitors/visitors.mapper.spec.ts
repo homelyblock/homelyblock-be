@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { VisitorEntryType, VisitorStatus } from '../generated/prisma/client.js';
+import {
+  VisitorClass,
+  VisitorEntryType,
+  VisitorStatus,
+} from '../generated/prisma/client.js';
 import { maskPhone, toVisitorDto } from './visitors.mapper.js';
 
 describe('visitor DTO mapping', () => {
@@ -15,6 +19,8 @@ describe('visitor DTO mapping', () => {
     vehicleNumber: 'MH12AB1234',
     notes: 'Gate note',
     entryType: VisitorEntryType.EXPECTED,
+    visitorClass: VisitorClass.IRREGULAR,
+    regularAccessId: null,
     status: VisitorStatus.PENDING,
     createdByUserId: '22222222-2222-4222-8222-222222222222',
     decisionByUserId: null,
@@ -44,12 +50,14 @@ describe('visitor DTO mapping', () => {
         'id',
         'notes',
         'purpose',
+        'regularAccessId',
         'societyId',
         'status',
         'unitId',
         'unitNumber',
         'updatedAt',
         'vehicleNumber',
+        'visitorClass',
         'visitorName',
         'visitorPhone',
       ].sort(),

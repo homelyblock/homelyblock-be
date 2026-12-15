@@ -63,6 +63,12 @@ describe('Service directory PostgreSQL integration', () => {
     services = new ServiceDirectoryService(
       prismaService,
       new AuthorizationService(prismaService),
+      {
+        listForOwner: async () => [],
+        upload: async () => {
+          throw new Error('not used in this integration suite');
+        },
+      } as never,
     );
 
     await prisma.serviceProvider.deleteMany();

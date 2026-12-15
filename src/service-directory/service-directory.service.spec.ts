@@ -5,8 +5,11 @@ import { AuthorizationService } from '../authorization/authorization.service.js'
 import {
   MembershipRole,
   MembershipStatus,
+  ProviderKind,
   ServiceCategory,
+  VerificationStatus,
 } from '../generated/prisma/client.js';
+import { IdentityDocumentsService } from '../identity-documents/identity-documents.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { ServiceDirectoryService } from './service-directory.service.js';
 
@@ -87,25 +90,44 @@ describe('ServiceDirectoryService', () => {
         assertCanViewSociety,
         ensureSocietyExists,
       } as unknown as AuthorizationService,
+      {
+        listForOwner: vi.fn(),
+        upload: vi.fn(),
+      } as unknown as IdentityDocumentsService,
     );
   });
 
+  const baseProvider = {
+    id: serviceId,
+    societyId,
+    name: 'Shinde Plumbing',
+    category: ServiceCategory.PLUMBING,
+    providerKind: ProviderKind.VENDOR,
+    description: null,
+    contactPerson: null,
+    phone: '+919876543210',
+    whatsappNumber: null,
+    address: null,
+    photoStorageKey: null,
+    currentAddress: null,
+    permanentAddress: null,
+    emergencyContactName: null,
+    emergencyContactPhone: null,
+    verificationStatus: VerificationStatus.UNVERIFIED,
+    verifiedAt: null,
+    verifiedByUserId: null,
+    employmentStartAt: null,
+    employmentEndAt: null,
+    isActive: true,
+    createdByUserId: admin.id,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    unitAssociations: [],
+  };
+
   it('creates providers for society admins', async () => {
-    create.mockResolvedValue({
-      id: serviceId,
-      societyId,
-      name: 'Shinde Plumbing',
-      category: ServiceCategory.PLUMBING,
-      description: null,
-      contactPerson: null,
-      phone: '+919876543210',
-      whatsappNumber: null,
-      address: null,
-      isActive: true,
-      createdByUserId: admin.id,
-      createdAt: new Date(),
-      updatedAt: new Date(),
-    });
+    create.mockResolvedValue(baseProvider);
+    findUnique.mockResolvedValue(baseProvider);
 
     const result = await service.create(admin, societyId, {
       name: 'Shinde Plumbing',
@@ -116,6 +138,7 @@ describe('ServiceDirectoryService', () => {
     expect(assertCanAdministerSociety).toHaveBeenCalledWith(admin, societyId);
     expect(result.name).toBe('Shinde Plumbing');
     expect(result.isActive).toBe(true);
+    expect(result.providerKind).toBe(ProviderKind.VENDOR);
   });
 
   it('rejects resident create attempts', async () => {
@@ -138,19 +161,10 @@ describe('ServiceDirectoryService', () => {
     count.mockResolvedValue(1);
     findMany.mockResolvedValue([
       {
-        id: serviceId,
-        societyId,
+        ...baseProvider,
         name: 'Active Electric',
         category: ServiceCategory.ELECTRICAL,
-        description: null,
-        contactPerson: null,
         phone: '+919811122233',
-        whatsappNumber: null,
-        address: null,
-        isActive: true,
-        createdByUserId: admin.id,
-        createdAt: new Date(),
-        updatedAt: new Date(),
       },
     ]);
 
@@ -172,19 +186,11 @@ describe('ServiceDirectoryService', () => {
 
   it('hides inactive providers from residents on detail', async () => {
     findUnique.mockResolvedValue({
-      id: serviceId,
-      societyId,
+      ...baseProvider,
       name: 'Hidden',
       category: ServiceCategory.OTHER,
-      description: null,
-      contactPerson: null,
       phone: '+919800011122',
-      whatsappNumber: null,
-      address: null,
       isActive: false,
-      createdByUserId: admin.id,
-      createdAt: new Date(),
-      updatedAt: new Date(),
     });
     membershipFindFirst.mockResolvedValue({
       role: MembershipRole.RESIDENT_USER,
@@ -197,38 +203,31 @@ describe('ServiceDirectoryService', () => {
 
   it('activates and deactivates providers for admins', async () => {
     findUnique.mockResolvedValue({
-      id: serviceId,
-      societyId,
+      ...baseProvider,
       name: 'Provider',
       category: ServiceCategory.CARPENTRY,
-      description: null,
-      contactPerson: null,
       phone: '+919800011122',
-      whatsappNumber: null,
-      address: null,
-      isActive: true,
-      createdByUserId: admin.id,
-      createdAt: new Date(),
-      updatedAt: new Date(),
     });
     update.mockResolvedValue({
-      id: serviceId,
-      societyId,
+      ...baseProvider,
       name: 'Provider',
       category: ServiceCategory.CARPENTRY,
-      description: null,
-      contactPerson: null,
       phone: '+919800011122',
-      whatsappNumber: null,
-      address: null,
       isActive: false,
-      createdByUserId: admin.id,
-      createdAt: new Date(),
-      updatedAt: new Date(),
     });
 
     const deactivated = await service.deactivate(admin, serviceId);
     expect(deactivated.isActive).toBe(false);
     expect(assertCanAdministerSociety).toHaveBeenCalledWith(admin, societyId);
+  });
+
+  it('denies service directory list for security guards', async () => {
+    assertCanViewSociety.mockResolvedValue({
+      role: MembershipRole.SECURITY_GUARD,
+      status: MembershipStatus.ACTIVE,
+    });
+    await expect(service.list(resident, societyId, {})).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
   });
 });
