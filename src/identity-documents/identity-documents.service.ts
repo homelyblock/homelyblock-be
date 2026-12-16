@@ -107,16 +107,8 @@ export class IdentityDocumentsService {
       }
     }
 
-    const count = await this.prisma.identityDocument.count({
-      where: { ownerType, ownerId },
-    });
-    if (count >= MAX_IDENTITY_DOCUMENTS_PER_OWNER) {
-      throw new BadRequestException({
-        message: `At most ${MAX_IDENTITY_DOCUMENTS_PER_OWNER} identity documents are allowed`,
-        code: 'BAD_REQUEST',
-      });
-    }
-
+    // Replacing an Aadhaar side counts as one document, not two.
+    let replacedDocumentId: string | null = null;
     if (
       documentType === IdentityDocumentType.AADHAAR &&
       (side === IdentityDocumentSide.FRONT || side === IdentityDocumentSide.BACK)
@@ -128,13 +120,9 @@ export class IdentityDocumentsService {
           documentType: IdentityDocumentType.AADHAAR,
           documentSide: side,
         },
-        select: { id: true },
       });
       if (existingSide) {
-        throw new BadRequestException({
-          message: `An Aadhaar ${side.toLowerCase()} image is already on file for this person`,
-          code: 'BAD_REQUEST',
-        });
+        replacedDocumentId = existingSide.id;
       }
     }
 
@@ -143,31 +131,69 @@ export class IdentityDocumentsService {
     const meta = await this.storage.put(storageKey, file.buffer, file.mimetype);
 
     try {
-      const doc = await this.prisma.identityDocument.create({
-        data: {
-          id: documentId,
-          ownerType,
-          ownerId,
-          societyId,
-          documentType,
-          documentSide: side,
-          consentGivenAt: new Date(),
-          consentByUserId: user.id,
-          storageKey,
-          contentType: file.mimetype,
-          sizeBytes: file.size,
-          ciphertextMeta: meta as unknown as Prisma.InputJsonValue,
-          displayLastFour: sanitizeLastFour(displayLastFour),
-          originalFilename: file.originalname.slice(0, 200),
-          uploadedByUserId: user.id,
-        },
+      let previousStorageKey: string | null = null;
+      const doc = await this.prisma.$transaction(async (tx) => {
+        if (replacedDocumentId) {
+          const previous = await tx.identityDocument.findUnique({
+            where: { id: replacedDocumentId },
+          });
+          if (previous) {
+            previousStorageKey = previous.storageKey;
+            await tx.identityDocument.delete({
+              where: { id: replacedDocumentId },
+            });
+          }
+        } else {
+          const count = await tx.identityDocument.count({
+            where: { ownerType, ownerId },
+          });
+          if (count >= MAX_IDENTITY_DOCUMENTS_PER_OWNER) {
+            throw new BadRequestException({
+              message: `At most ${MAX_IDENTITY_DOCUMENTS_PER_OWNER} identity documents are allowed`,
+              code: 'BAD_REQUEST',
+            });
+          }
+        }
+
+        return tx.identityDocument.create({
+          data: {
+            id: documentId,
+            ownerType,
+            ownerId,
+            societyId,
+            documentType,
+            documentSide: side,
+            consentGivenAt: new Date(),
+            consentByUserId: user.id,
+            storageKey,
+            contentType: file.mimetype,
+            sizeBytes: file.size,
+            ciphertextMeta: meta as unknown as Prisma.InputJsonValue,
+            displayLastFour: sanitizeLastFour(displayLastFour),
+            originalFilename: file.originalname.slice(0, 200),
+            uploadedByUserId: user.id,
+          },
+        });
       });
+
+      if (previousStorageKey) {
+        await this.storage.delete(previousStorageKey);
+      }
+
       await this.audit(
         user.id,
         societyId,
-        'identity_document.upload',
+        replacedDocumentId
+          ? 'identity_document.replace'
+          : 'identity_document.upload',
         doc.id,
-        { ownerType, ownerId, documentType, documentSide: side },
+        {
+          ownerType,
+          ownerId,
+          documentType,
+          documentSide: side,
+          replacedDocumentId,
+        },
       );
       return toIdentityDocumentDto(doc);
     } catch (error) {

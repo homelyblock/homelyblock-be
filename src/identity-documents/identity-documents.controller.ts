@@ -4,15 +4,15 @@ import {
   Get,
   Param,
   ParseUUIDPipe,
-  Res,
+  StreamableFile,
   UseGuards,
 } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiOkResponse,
+  ApiProduces,
   ApiTags,
 } from '@nestjs/swagger';
-import type { Response } from 'express';
 import { AuthGuard } from '../auth/auth.guard.js';
 import { CurrentUser } from '../auth/current-user.decorator.js';
 import type { AuthenticatedUser } from '../auth/auth.types.js';
@@ -27,19 +27,17 @@ export class IdentityDocumentsController {
   constructor(private readonly documents: IdentityDocumentsService) {}
 
   @Get('identity-documents/:documentId')
+  @ApiProduces('application/octet-stream')
   @ApiOkResponse({ description: 'Authorized encrypted identity document download' })
   async download(
     @CurrentUser() user: AuthenticatedUser,
     @Param('documentId', ParseUUIDPipe) documentId: string,
-    @Res({ passthrough: true }) res: Response,
-  ) {
+  ): Promise<StreamableFile> {
     const file = await this.documents.download(user, documentId);
-    res.setHeader('Content-Type', file.contentType);
-    res.setHeader(
-      'Content-Disposition',
-      `attachment; filename="${file.filename.replace(/"/g, '')}"`,
-    );
-    return file.buffer;
+    return new StreamableFile(file.buffer, {
+      type: file.contentType,
+      disposition: `inline; filename="${file.filename.replace(/"/g, '')}"`,
+    });
   }
 
   @Delete('identity-documents/:documentId')
