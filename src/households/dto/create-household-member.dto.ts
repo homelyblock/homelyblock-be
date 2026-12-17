@@ -32,13 +32,13 @@ export class CreateOwnHouseholdMemberDto {
   @IsEnum(HouseholdRelationship)
   relationship!: HouseholdRelationship;
 
-  @ApiPropertyOptional({ example: '+919876543210' })
-  @IsOptional()
+  @ApiProperty({ example: '+919876543210' })
   @IsString()
+  @IsNotEmpty({ message: 'Mobile number is required' })
   @MinLength(8)
   @MaxLength(20)
   @Matches(INDIAN_PHONE_PATTERN, { message: INDIAN_PHONE_MESSAGE })
-  phone?: string;
+  phone!: string;
 
   @ApiPropertyOptional({ example: 'aarav@example.com' })
   @IsOptional()
@@ -65,13 +65,13 @@ export class CreateAdminHouseholdMemberDto {
   @IsEnum(HouseholdRelationship)
   relationship!: HouseholdRelationship;
 
-  @ApiPropertyOptional({ example: '+919876543210' })
-  @IsOptional()
+  @ApiProperty({ example: '+919876543210' })
   @IsString()
+  @IsNotEmpty({ message: 'Mobile number is required' })
   @MinLength(8)
   @MaxLength(20)
   @Matches(INDIAN_PHONE_PATTERN, { message: INDIAN_PHONE_MESSAGE })
-  phone?: string;
+  phone!: string;
 
   @ApiPropertyOptional({ example: 'aarav@example.com' })
   @IsOptional()

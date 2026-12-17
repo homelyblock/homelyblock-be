@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   NotFoundException,
@@ -154,23 +155,44 @@ describe('HouseholdsService', () => {
         societyId,
         name: 'Someone',
         relationship: HouseholdRelationship.OTHER,
+        phone: '+919876543210',
       }),
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(householdFindMany).not.toHaveBeenCalled();
     expect(householdCreate).not.toHaveBeenCalled();
   });
 
+  it('rejects own-household create without a primary unit', async () => {
+    membershipFindFirst.mockResolvedValue({
+      ...ownMembership,
+      primaryUnitId: null,
+    });
+
+    await expect(
+      service.createOwn(resident, {
+        societyId,
+        name: 'Aarav',
+        relationship: HouseholdRelationship.CHILD,
+        phone: '+919876543210',
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(householdCreate).not.toHaveBeenCalled();
+  });
+
   it('creates a household member and rejects duplicates', async () => {
     membershipFindFirst.mockResolvedValue(ownMembership);
-    householdFindFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({
-      id: memberId,
-    });
+    householdFindFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        id: memberId,
+      });
     householdCreate.mockResolvedValue({
       id: memberId,
       membershipId,
       name: 'Aarav',
       relationship: HouseholdRelationship.CHILD,
-      phone: null,
+      phone: '+919876543210',
       email: null,
       isActive: true,
       createdByUserId: resident.id,
@@ -182,6 +204,7 @@ describe('HouseholdsService', () => {
       societyId,
       name: 'Aarav',
       relationship: HouseholdRelationship.CHILD,
+      phone: '+919876543210',
     });
     expect(created.name).toBe('Aarav');
 
@@ -190,6 +213,7 @@ describe('HouseholdsService', () => {
         societyId,
         name: 'Aarav',
         relationship: HouseholdRelationship.CHILD,
+        phone: '+919876543211',
       }),
     ).rejects.toBeInstanceOf(ConflictException);
   });
@@ -265,7 +289,7 @@ describe('HouseholdsService', () => {
       membershipId: otherMembershipId,
       name: 'Guest',
       relationship: HouseholdRelationship.OTHER,
-      phone: null,
+      phone: '+919876543210',
       email: null,
       isActive: true,
       createdByUserId: admin.id,
@@ -277,6 +301,7 @@ describe('HouseholdsService', () => {
       membershipId: otherMembershipId,
       name: 'Guest',
       relationship: HouseholdRelationship.OTHER,
+      phone: '+919876543210',
     });
     expect(created.membershipId).toBe(otherMembershipId);
     expect(assertCanAdministerSociety).toHaveBeenCalledWith(admin, societyId);

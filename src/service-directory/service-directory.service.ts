@@ -105,25 +105,25 @@ export class ServiceDirectoryService {
       }
     } else {
       where.isActive = true;
-      if (
-        membership?.role === MembershipRole.RESIDENT_USER &&
-        membership.primaryUnitId
-      ) {
-        where.OR = [
-          { providerKind: ProviderKind.VENDOR },
-          {
-            providerKind: ProviderKind.HOUSEHOLD_STAFF,
-            OR: [
-              { createdByUserId: user.id },
-              {
-                unitAssociations: {
-                  some: { unitId: membership.primaryUnitId },
-                },
-              },
-            ],
+      // Non-admins never see other households' staff. Without a primary unit,
+      // only vendors + staff this user created are visible.
+      const staffScope: Prisma.ServiceProviderWhereInput[] = [
+        { createdByUserId: user.id },
+      ];
+      if (membership?.primaryUnitId) {
+        staffScope.push({
+          unitAssociations: {
+            some: { unitId: membership.primaryUnitId },
           },
-        ];
+        });
       }
+      where.OR = [
+        { providerKind: ProviderKind.VENDOR },
+        {
+          providerKind: ProviderKind.HOUSEHOLD_STAFF,
+          OR: staffScope,
+        },
+      ];
     }
 
     const [total, rows] = await this.prisma.$transaction([

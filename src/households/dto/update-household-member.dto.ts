@@ -2,6 +2,7 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import {
   IsEmail,
   IsEnum,
+  IsNotEmpty,
   IsOptional,
   IsString,
   Matches,
@@ -26,14 +27,15 @@ export class UpdateHouseholdMemberDto {
   @IsEnum(HouseholdRelationship)
   relationship?: HouseholdRelationship;
 
-  @ApiPropertyOptional({ example: '+919876543210', nullable: true })
+  @ApiPropertyOptional({ example: '+919876543210' })
   @IsOptional()
-  @ValidateIf((_, value) => value !== null && value !== undefined)
+  @ValidateIf((_, value) => value !== undefined)
   @IsString()
+  @IsNotEmpty({ message: 'Mobile number is required' })
   @MinLength(8)
   @MaxLength(20)
   @Matches(INDIAN_PHONE_PATTERN, { message: INDIAN_PHONE_MESSAGE })
-  phone?: string | null;
+  phone?: string;
 
   @ApiPropertyOptional({ example: 'aarav@example.com', nullable: true })
   @IsOptional()

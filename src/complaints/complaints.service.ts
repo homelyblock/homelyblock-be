@@ -356,12 +356,16 @@ export class ComplaintsService {
         societyId: complaint.societyId,
         userId: dto.assigneeUserId,
         status: MembershipStatus.ACTIVE,
+        role: {
+          in: [MembershipRole.SOCIETY_ADMIN, MembershipRole.RESIDENT_USER],
+        },
       },
       select: { id: true },
     });
     if (!assigneeMembership) {
       throw new BadRequestException({
-        message: 'Assignee must be an active member of this society',
+        message:
+          'Assignee must be an active society admin or resident in this society',
         code: 'BAD_REQUEST',
       });
     }

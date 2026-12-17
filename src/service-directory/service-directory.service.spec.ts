@@ -156,6 +156,7 @@ describe('ServiceDirectoryService', () => {
     assertCanViewSociety.mockResolvedValue({
       role: MembershipRole.RESIDENT_USER,
       status: MembershipStatus.ACTIVE,
+      primaryUnitId: null,
     });
     membershipFindFirst.mockResolvedValue(null);
     count.mockResolvedValue(1);
@@ -179,6 +180,44 @@ describe('ServiceDirectoryService', () => {
           societyId,
           isActive: true,
           category: ServiceCategory.ELECTRICAL,
+          OR: [
+            { providerKind: ProviderKind.VENDOR },
+            {
+              providerKind: ProviderKind.HOUSEHOLD_STAFF,
+              OR: [{ createdByUserId: resident.id }],
+            },
+          ],
+        }),
+      }),
+    );
+  });
+
+  it('scopes household staff to the resident primary unit when set', async () => {
+    const unitId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+    assertCanViewSociety.mockResolvedValue({
+      role: MembershipRole.RESIDENT_USER,
+      status: MembershipStatus.ACTIVE,
+      primaryUnitId: unitId,
+    });
+    membershipFindFirst.mockResolvedValue(null);
+    count.mockResolvedValue(0);
+    findMany.mockResolvedValue([]);
+
+    await service.list(resident, societyId, {});
+
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          OR: [
+            { providerKind: ProviderKind.VENDOR },
+            {
+              providerKind: ProviderKind.HOUSEHOLD_STAFF,
+              OR: [
+                { createdByUserId: resident.id },
+                { unitAssociations: { some: { unitId } } },
+              ],
+            },
+          ],
         }),
       }),
     );

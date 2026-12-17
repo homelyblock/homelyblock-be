@@ -21,6 +21,7 @@ export type UnitDto = {
   id: string;
   societyId: string;
   buildingId: string;
+  buildingName: string;
   unitNumber: string;
   status: UnitStatus;
   createdAt: string;
@@ -55,6 +56,7 @@ export class UnitsService {
       this.prisma.unit.count({ where }),
       this.prisma.unit.findMany({
         where,
+        include: { building: { select: { name: true } } },
         orderBy: [{ buildingId: 'asc' }, { unitNumber: 'asc' }, { id: 'asc' }],
         skip,
         take: limit,
@@ -89,6 +91,7 @@ export class UnitsService {
           unitNumber: dto.unitNumber.trim(),
           status: dto.status ?? UnitStatus.ACTIVE,
         },
+        include: { building: { select: { name: true } } },
       });
 
       await this.prisma.auditLog.create({
@@ -122,6 +125,7 @@ export class UnitsService {
     await this.authorization.assertCanAdministerSociety(user, societyId);
     const unit = await this.prisma.unit.findFirst({
       where: { id: unitId, societyId },
+      include: { building: { select: { name: true } } },
     });
     if (!unit) {
       throw new NotFoundException({
@@ -169,6 +173,7 @@ export class UnitsService {
       const unit = await this.prisma.unit.update({
         where: { id: unitId },
         data,
+        include: { building: { select: { name: true } } },
       });
 
       await this.prisma.auditLog.create({
@@ -200,11 +205,13 @@ function toUnitDto(unit: {
   status: UnitStatus;
   createdAt: Date;
   updatedAt: Date;
+  building?: { name: string } | null;
 }): UnitDto {
   return {
     id: unit.id,
     societyId: unit.societyId,
     buildingId: unit.buildingId,
+    buildingName: unit.building?.name ?? '',
     unitNumber: unit.unitNumber,
     status: unit.status,
     createdAt: unit.createdAt.toISOString(),

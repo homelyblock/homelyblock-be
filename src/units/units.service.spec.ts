@@ -85,6 +85,7 @@ describe('UnitsService', () => {
       status: UnitStatus.ACTIVE,
       createdAt: new Date('2026-10-29T12:00:00.000Z'),
       updatedAt: new Date('2026-10-29T12:00:00.000Z'),
+      building: { name: 'Wing-A' },
     });
 
     const result = await service.create(admin, societyId, {
@@ -98,6 +99,7 @@ describe('UnitsService', () => {
     });
     expect(result.societyId).toBe(societyId);
     expect(result.societyId).not.toBe(otherSocietyId);
+    expect(result.buildingName).toBe('Wing-A');
   });
 
   it('maps duplicate unit numbers to conflict', async () => {

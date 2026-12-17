@@ -78,6 +78,13 @@ export class HouseholdsService {
       user.id,
       dto.societyId,
     );
+    if (!membership.primaryUnitId) {
+      throw new BadRequestException({
+        message:
+          'Assign a primary flat on your membership before adding household members',
+        code: 'BAD_REQUEST',
+      });
+    }
     return this.createForMembership(user, membership, dto);
   }
 
@@ -108,6 +115,13 @@ export class HouseholdsService {
       throw new NotFoundException({
         message: 'Membership not found',
         code: 'NOT_FOUND',
+      });
+    }
+    if (!membership.primaryUnitId) {
+      throw new BadRequestException({
+        message:
+          'Target membership must have a primary flat before household members can be added',
+        code: 'BAD_REQUEST',
       });
     }
     return this.createForMembership(user, membership, dto);
@@ -142,6 +156,22 @@ export class HouseholdsService {
       );
     }
 
+    const nextPhone =
+      dto.phone !== undefined ? normalizePhone(dto.phone) : existing.phone;
+    if (dto.phone !== undefined) {
+      if (!nextPhone) {
+        throw new BadRequestException({
+          message: 'Mobile number is required',
+          code: 'BAD_REQUEST',
+        });
+      }
+      await this.assertNoDuplicatePhone(
+        existing.membershipId,
+        nextPhone,
+        existing.id,
+      );
+    }
+
     let updated;
     try {
       updated = await this.prisma.$transaction(async (tx) => {
@@ -155,14 +185,7 @@ export class HouseholdsService {
           ...(dto.relationship !== undefined
             ? { relationship: dto.relationship }
             : {}),
-          ...(dto.phone !== undefined
-            ? {
-                phone:
-                  dto.phone === null || dto.phone.trim() === ''
-                    ? null
-                    : normalizePhone(dto.phone),
-              }
-            : {}),
+          ...(dto.phone !== undefined ? { phone: nextPhone } : {}),
           ...(dto.email !== undefined
             ? {
                 email:
@@ -374,12 +397,20 @@ export class HouseholdsService {
     dto: {
       name: string;
       relationship: CreateOwnHouseholdMemberDto['relationship'];
-      phone?: string;
+      phone: string;
       email?: string;
     },
   ): Promise<HouseholdMemberDto> {
     const name = dto.name.trim();
+    const phone = normalizePhone(dto.phone);
+    if (!phone) {
+      throw new BadRequestException({
+        message: 'Mobile number is required',
+        code: 'BAD_REQUEST',
+      });
+    }
     await this.assertNoDuplicateName(membership.id, name);
+    await this.assertNoDuplicatePhone(membership.id, phone);
 
     let created;
     try {
@@ -390,7 +421,7 @@ export class HouseholdsService {
           name,
           activeNameKey: householdActiveKey(membership.id, name),
           relationship: dto.relationship,
-          phone: dto.phone ? normalizePhone(dto.phone) : null,
+          phone,
           email: dto.email ? dto.email.trim().toLowerCase() : null,
           createdByUserId: user.id,
         },
@@ -517,6 +548,29 @@ export class HouseholdsService {
       throw new ConflictException({
         message:
           'An active household member with this name already exists for this household',
+        code: 'CONFLICT',
+      });
+    }
+  }
+
+  private async assertNoDuplicatePhone(
+    membershipId: string,
+    phone: string,
+    excludeId?: string,
+  ): Promise<void> {
+    const duplicate = await this.prisma.householdMember.findFirst({
+      where: {
+        membershipId,
+        isActive: true,
+        phone,
+        ...(excludeId ? { id: { not: excludeId } } : {}),
+      },
+      select: { id: true },
+    });
+    if (duplicate) {
+      throw new ConflictException({
+        message:
+          'An active household member with this mobile number already exists for this household',
         code: 'CONFLICT',
       });
     }
